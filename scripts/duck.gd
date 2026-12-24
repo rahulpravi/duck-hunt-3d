@@ -1,0 +1,216 @@
+extends Node3D
+class_name DuckController
+
+## Emitted when the duck is shot down.
+signal killed(duck: DuckController, base_points: int, distance_m: float, hit_position: Vector3)
+## Emitted when the duck completes its flight curve and leaves the hunting zone.
+signal escaped(duck: DuckController)
+## Emitted when a falling duck hits the lake surface.
+signal splashed_water(splash_position: Vector3)
+
+enum State {
+	FLYING,
+	DYING,
+	IN_WATER,
+}
+
+@export_group("Flight")
+@export var flight_speed: float = 12.0
+@export var weave_amplitude: float = 1.4
+@export var weave_frequency: float = 2.1
+@export var vertical_bob_amplitude: float = 0.85
+@export var flap_frequency: float = 8.5
+@export var flap_angle_deg: float = 48.0
+
+@export_group("Combat & Physics")
+@export var death_gravity: float = 18.0
+@export var water_level_y: float = 0.05
+@export var base_score_min: int = 500
+
+@onready var visual_root: Node3D = $VisualRoot
+@onready var left_wing_pivot: Node3D = $VisualRoot/LeftWingPivot
+@onready var right_wing_pivot: Node3D = $VisualRoot/RightWingPivot
+@onready var hitbox: Area3D = $Hitbox
+@onready var body_collider: CollisionShape3D = $Hitbox/BodyCollider
+@onready var wing_collider: CollisionShape3D = $Hitbox/WingCollider
+@onready var death_feathers: CPUParticles3D = $DeathFeathers
+
+var _state: State = State.FLYING
+var _start_pos: Vector3 = Vector3.ZERO
+var _control_pos: Vector3 = Vector3.ZERO
+var _end_pos: Vector3 = Vector3.ZERO
+var _arc_length: float = 40.0
+var _progress: float = 0.0
+var _flight_time: float = 0.0
+var _flap_phase: float = 0.0
+var _phase_offset: float = 0.0
+var _bank_angle: float = 0.0
+var _velocity: Vector3 = Vector3.ZERO
+var _tumble_axis: Vector3 = Vector3(1.0, 0.4, 0.7)
+var _tumble_speed: float = 8.5
+var _sink_timer: float = 0.0
+var _score_multiplier: float = 1.0
+
+
+func _ready() -> void:
+	add_to_group("ducks")
+	hitbox.set_meta("duck", self)
+	_flap_phase = randf_range(0.0, TAU)
+	_phase_offset = randf_range(0.0, TAU)
+
+
+## Configures the curved quadratic Bezier flight path and per-round difficulty scaling.
+func setup_flight(
+	start_pos: Vector3,
+	control_pos: Vector3,
+	end_pos: Vector3,
+	speed: float,
+	score_mult: float = 1.0
+) -> void:
+	_start_pos = start_pos
+	_control_pos = control_pos
+	_end_pos = end_pos
+	flight_speed = speed
+	_score_multiplier = score_mult
+	_arc_length = maxf(10.0, _estimate_bezier_length(_start_pos, _control_pos, _end_pos))
+	global_position = _start_pos
+	_progress = 0.0
+	_flight_time = 0.0
+	_state = State.FLYING
+
+	var initial_dir := _sample_bezier(0.02) - _start_pos
+	if initial_dir.length_squared() > 0.0001:
+		visual_root.look_at(global_position + initial_dir.normalized(), Vector3.UP)
+
+
+func _physics_process(delta: float) -> void:
+	match _state:
+		State.FLYING:
+			_update_flying(delta)
+		State.DYING:
+			_update_dying(delta)
+		State.IN_WATER:
+			_sink_timer += delta
+			global_position.y -= delta * 0.65
+			if _sink_timer >= 0.45:
+				queue_free()
+
+
+func _update_flying(delta: float) -> void:
+	_flight_time += delta
+	_progress += (flight_speed * delta) / _arc_length
+
+	if _progress >= 1.0:
+		escaped.emit(self)
+		queue_free()
+		return
+
+	var next_pos := _evaluate_flight_position(_progress, _flight_time)
+	var prev_vel := _velocity
+	_velocity = (next_pos - global_position) / maxf(delta, 0.0001)
+	global_position = next_pos
+
+	# Orient duck along flight velocity and add smooth banking roll on turns.
+	if _velocity.length_squared() > 0.01:
+		var forward := _velocity.normalized()
+		var target_basis := Transform3D.IDENTITY.looking_at(forward, Vector3.UP).basis
+		var lateral_turn := 0.0
+		if prev_vel.length_squared() > 0.01:
+			var flat_prev := Vector3(prev_vel.x, 0.0, prev_vel.z).normalized()
+			var flat_curr := Vector3(_velocity.x, 0.0, _velocity.z).normalized()
+			lateral_turn = flat_prev.cross(flat_curr).y / maxf(delta, 0.001)
+		var desired_bank := clampf(lateral_turn * 0.55, -0.58, 0.58)
+		_bank_angle = lerpf(_bank_angle, desired_bank, minf(1.0, delta * 6.0))
+		visual_root.basis = target_basis.rotated(forward, _bank_angle)
+
+	# Asymmetric wing flap stroke with brief gliding beats when descending.
+	var climb_factor := clampf(_velocity.y * 0.15 + 1.0, 0.72, 1.45)
+	_flap_phase += delta * flap_frequency * climb_factor
+	var flap_wave := sin(_flap_phase) + 0.22 * sin(_flap_phase * 2.0)
+	var max_rad := deg_to_rad(flap_angle_deg)
+	var wing_roll := flap_wave * max_rad
+	var wing_pitch := cos(_flap_phase) * deg_to_rad(10.0)
+
+	left_wing_pivot.rotation = Vector3(wing_pitch, 0.0, -wing_roll)
+	right_wing_pivot.rotation = Vector3(wing_pitch, 0.0, wing_roll)
+
+
+func _update_dying(delta: float) -> void:
+	_velocity.x = lerpf(_velocity.x, 0.0, minf(1.0, delta * 1.1))
+	_velocity.z = lerpf(_velocity.z, 0.0, minf(1.0, delta * 1.1))
+	_velocity.y -= death_gravity * delta
+	global_position += _velocity * delta
+
+	visual_root.rotate(_tumble_axis, _tumble_speed * delta)
+	left_wing_pivot.rotation.z = lerpf(left_wing_pivot.rotation.z, deg_to_rad(-65.0), minf(1.0, delta * 8.0))
+	right_wing_pivot.rotation.z = lerpf(right_wing_pivot.rotation.z, deg_to_rad(65.0), minf(1.0, delta * 8.0))
+
+	if global_position.y <= water_level_y:
+		global_position.y = water_level_y
+		_state = State.IN_WATER
+		_sink_timer = 0.0
+		splashed_water.emit(global_position)
+
+
+## Called by the player's shotgun pellet raycast when any pellet intersects Hitbox.
+func register_hit(hit_world_pos: Vector3, shooter_pos: Vector3) -> bool:
+	if _state != State.FLYING:
+		return false
+
+	_state = State.DYING
+	hitbox.set_deferred("monitorable", false)
+	hitbox.set_deferred("monitoring", false)
+	body_collider.set_deferred("disabled", true)
+	wing_collider.set_deferred("disabled", true)
+
+	# Keep partial horizontal carry plus a slight upward hit pop before gravity drops the duck.
+	_velocity = _velocity * 0.45 + Vector3(0.0, 2.2, 0.0)
+	_tumble_axis = Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6), randf_range(-1.0, 1.0)).normalized()
+	if _tumble_axis.length_squared() < 0.01:
+		_tumble_axis = Vector3.RIGHT
+
+	death_feathers.global_position = hit_world_pos
+	death_feathers.emitting = true
+
+	var distance_m := shooter_pos.distance_to(global_position)
+	# Distance-weighted base points (around 1000 at 25m, scaling cleanly with range).
+	var raw_points := float(base_score_min) + roundf(distance_m / 5.0) * 100.0
+	var base_points := int(roundf((raw_points * _score_multiplier) / 50.0) * 50.0)
+	killed.emit(self, base_points, distance_m, hit_world_pos)
+	return true
+
+
+func is_alive() -> bool:
+	return _state == State.FLYING
+
+
+func _sample_bezier(t: float) -> Vector3:
+	var inv_t := 1.0 - t
+	return (inv_t * inv_t) * _start_pos + (2.0 * inv_t * t) * _control_pos + (t * t) * _end_pos
+
+
+func _evaluate_flight_position(t: float, time_sec: float) -> Vector3:
+	var base_pos := _sample_bezier(t)
+	var tangent := (2.0 * (1.0 - t) * (_control_pos - _start_pos)) + (2.0 * t * (_end_pos - _control_pos))
+	var flat_tangent := Vector3(tangent.x, 0.0, tangent.z)
+	var lateral := Vector3.RIGHT
+	if flat_tangent.length_squared() > 0.001:
+		lateral = Vector3.UP.cross(flat_tangent.normalized()).normalized()
+
+	var envelope := sin(t * PI)
+	var weave := sin(time_sec * weave_frequency + _phase_offset) * weave_amplitude * envelope
+	var bob := sin(time_sec * (weave_frequency * 1.45) + _phase_offset * 1.7) * vertical_bob_amplitude * envelope
+	return base_pos + lateral * weave + Vector3(0.0, bob, 0.0)
+
+
+func _estimate_bezier_length(p0: Vector3, p1: Vector3, p2: Vector3) -> float:
+	var total := 0.0
+	var prev := p0
+	var steps := 12
+	for i in range(1, steps + 1):
+		var t := float(i) / float(steps)
+		var inv_t := 1.0 - t
+		var pt := (inv_t * inv_t) * p0 + (2.0 * inv_t * t) * p1 + (t * t) * p2
+		total += prev.distance_to(pt)
+		prev = pt
+	return total

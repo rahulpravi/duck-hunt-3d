@@ -1,0 +1,7 @@
+# Godot 4 generated caches and local exports
+.godot/
+build/
+*.apk
+*.aab
+*.keystore
+*.log
