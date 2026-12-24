@@ -11,6 +11,8 @@ signal ads_changed(is_ads: bool)
 signal reload_stage_changed(stage: int, stage_name: String)
 ## Emitted when pellets strike the lake surface instead of a duck.
 signal water_pellet_hit(world_pos: Vector3)
+## Emitted when the player presses Escape/Pause while active.
+signal pause_requested()
 
 enum ReloadStage {
 	NONE = 0,
@@ -21,10 +23,12 @@ enum ReloadStage {
 }
 
 @export_group("Aiming & Gyroscope")
-@export var gyro_sensitivity: float = 1.15
+@export var gyro_sensitivity: float = 1.2
 @export var ads_gyro_multiplier: float = 0.45
 @export var gyro_deadzone_rad: float = 0.015
 @export var gyro_low_pass_speed: float = 22.0
+@export var invert_gyro_x: bool = false
+@export var invert_gyro_y: bool = false
 @export var mouse_sensitivity: float = 0.0024
 @export var ads_mouse_multiplier: float = 0.45
 @export var yaw_limit_deg: float = 95.0
@@ -42,8 +46,8 @@ enum ReloadStage {
 @export_group("Shotgun Combat")
 @export var max_shells: int = 2
 @export var pellet_count: int = 7
-@export var hip_spread_deg: float = 2.8
-@export var ads_spread_deg: float = 1.55
+@export var hip_spread_deg: float = 5.2
+@export var ads_spread_deg: float = 2.6
 @export var max_shot_range: float = 160.0
 @export var fire_cooldown: float = 0.22
 @export var auto_reload_delay: float = 0.22
@@ -76,7 +80,9 @@ enum ReloadStage {
 var _yaw_rad: float = 0.0
 var _pitch_rad: float = 0.0
 var _smoothed_gyro: Vector2 = Vector2.ZERO
+var _sensors_screen_aligned: bool = true
 var _reverse_landscape: bool = false
+var _controls_enabled: bool = false
 
 var _shells_remaining: int = 2
 var _ads_enabled: bool = false
@@ -120,13 +126,70 @@ func _ready() -> void:
 	_setup_audio()
 	anim_player.animation_finished.connect(_on_reload_animation_finished)
 
-	# Enable captured mouse-look automatically on desktop/PC for instant F5 testing.
 	_is_desktop = not DisplayServer.is_touchscreen_available() and OS.get_name() in ["Windows", "macOS", "Linux"]
-	if _is_desktop and DisplayServer.get_name() != "headless":
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	var cfg := _get_game_config()
+	if cfg != null:
+		cfg.settings_changed.connect(sync_from_config)
+		cfg.difficulty_changed.connect(func(_mode: int) -> void: sync_from_config())
+		sync_from_config()
 
+	set_controls_enabled(false)
 	ammo_changed.emit(_shells_remaining)
 	ads_changed.emit(_ads_enabled)
+
+
+func _get_game_config() -> GameConfigManager:
+	return get_node_or_null("/root/GameConfig") as GameConfigManager
+
+
+## Syncs gyro sensitivity, invert toggles, and difficulty cone spread from GameConfig.
+func sync_from_config() -> void:
+	var cfg := _get_game_config()
+	if cfg == null:
+		return
+	gyro_sensitivity = cfg.gyro_sensitivity
+	invert_gyro_x = cfg.invert_gyro_x
+	invert_gyro_y = cfg.invert_gyro_y
+
+	var diff_cfg: Dictionary = cfg.get_difficulty_config()
+	pellet_count = int(diff_cfg["pellet_count"])
+	hip_spread_deg = float(diff_cfg["hip_spread_deg"])
+	ads_spread_deg = float(diff_cfg["ads_spread_deg"])
+
+
+## Enables or disables player aiming/firing controls (disabled on Home Screen & Pause).
+func set_controls_enabled(enabled: bool) -> void:
+	_controls_enabled = enabled
+	_smoothed_gyro = Vector2.ZERO
+	if _is_desktop and DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if enabled else Input.MOUSE_MODE_VISIBLE)
+
+
+## Resets weapon state, ammo, ADS, recoil springs, and aim for a fresh hunt.
+func reset_for_hunt() -> void:
+	_auto_reload_timer = -1.0
+	_fire_timer = 0.0
+	_reload_stage = ReloadStage.NONE
+	if anim_player.is_playing():
+		anim_player.stop()
+	anim_player.play(&"RESET")
+	_shells_remaining = max_shells
+	shell_top.visible = true
+	shell_bottom.visible = true
+	_ads_enabled = false
+	_ads_blend = 0.0
+	_gun_kick_z = 0.0
+	_gun_kick_z_vel = 0.0
+	_gun_kick_pitch = 0.0
+	_gun_kick_pitch_vel = 0.0
+	_gun_kick_roll = 0.0
+	_gun_kick_roll_vel = 0.0
+	_cam_kick_pitch = 0.0
+	_cam_kick_pitch_vel = 0.0
+	recenter_gyro()
+	ammo_changed.emit(_shells_remaining)
+	ads_changed.emit(false)
+	reload_stage_changed.emit(ReloadStage.NONE, "")
 
 
 func _setup_audio() -> void:
@@ -148,8 +211,15 @@ func _setup_audio() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not _controls_enabled:
+		return
+
+	if event.is_action_pressed("ui_cancel"):
+		pause_requested.emit()
+		return
+
 	if _is_desktop:
-		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB):
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
 			var next_mode := Input.MOUSE_MODE_VISIBLE if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 			Input.set_mouse_mode(next_mode)
 			return
@@ -182,7 +252,9 @@ func _process(delta: float) -> void:
 	_idle_sway_time += dt
 	_fire_timer = maxf(0.0, _fire_timer - dt)
 
-	_update_gyroscope(dt)
+	if _controls_enabled:
+		_update_gyroscope(dt)
+
 	_update_ads(dt)
 	_update_recoil_springs(dt)
 	_update_muzzle_flash(dt)
@@ -195,19 +267,41 @@ func _update_gyroscope(delta: float) -> void:
 	if raw_gyro == Vector3.ZERO and _smoothed_gyro == Vector2.ZERO:
 		return
 
-	# Track landscape-left vs reverse-landscape via gravity vector hysteresis & DisplayServer.
+	# Detect whether Android reports screen-rotated or raw portrait hardware sensor axes.
+	var orientation := DisplayServer.screen_get_orientation()
 	var gravity := Input.get_gravity()
-	if gravity.length_squared() > 1.0:
-		if gravity.x > 3.5:
-			_reverse_landscape = true
-		elif gravity.x < -3.5:
-			_reverse_landscape = false
-	elif DisplayServer.screen_get_orientation() == DisplayServer.SCREEN_REVERSE_LANDSCAPE:
+	if gravity.length_squared() > 4.0:
+		if absf(gravity.y) > absf(gravity.x) + 1.5:
+			# Screen-aligned gravity (0, -9.8, 0): Godot Android already aligned sensors to screen.
+			_sensors_screen_aligned = true
+		elif absf(gravity.x) > absf(gravity.y) + 1.5:
+			# Raw portrait hardware gravity (+-9.8, 0, 0) while held in landscape.
+			_sensors_screen_aligned = false
+			if gravity.x > 3.5:
+				_reverse_landscape = true
+			elif gravity.x < -3.5:
+				_reverse_landscape = false
+	elif orientation == DisplayServer.SCREEN_REVERSE_LANDSCAPE:
 		_reverse_landscape = true
+	elif orientation == DisplayServer.SCREEN_LANDSCAPE:
+		_reverse_landscape = false
 
-	# Remap portrait hardware gyro axes to Android landscape pitch/yaw rates.
-	var yaw_rate := -raw_gyro.x if _reverse_landscape else raw_gyro.x
-	var pitch_rate := raw_gyro.y if _reverse_landscape else -raw_gyro.y
+	var yaw_rate := 0.0
+	var pitch_rate := 0.0
+	if _sensors_screen_aligned:
+		# Screen-aligned Android frame: X = horizontal pitch axis, Y = vertical yaw axis.
+		# Tilting phone up raises pitch (+), turning phone right lowers yaw (-).
+		pitch_rate = -raw_gyro.x
+		yaw_rate = raw_gyro.y
+	else:
+		# Unrotated hardware portrait frame rotated 90 deg into landscape / reverse landscape.
+		yaw_rate = -raw_gyro.x if _reverse_landscape else raw_gyro.x
+		pitch_rate = raw_gyro.y if _reverse_landscape else -raw_gyro.y
+
+	if invert_gyro_x:
+		yaw_rate = -yaw_rate
+	if invert_gyro_y:
+		pitch_rate = -pitch_rate
 
 	# Exponential low-pass smoothing filter eliminates high-frequency sensor jitter.
 	var alpha := 1.0 - exp(-gyro_low_pass_speed * delta)
@@ -252,7 +346,6 @@ func _update_ads(delta: float) -> void:
 
 
 func _update_recoil_springs(delta: float) -> void:
-	# Damped harmonic oscillator integration for crisp shotgun kick & recovery.
 	var az := -recoil_stiffness * _gun_kick_z - recoil_damping * _gun_kick_z_vel
 	_gun_kick_z_vel += az * delta
 	_gun_kick_z += _gun_kick_z_vel * delta
@@ -337,8 +430,10 @@ func _on_reload_animation_finished(anim_name: StringName) -> void:
 		ads_changed.emit(true)
 
 
-## Fires one shotgun shell with a 7-pellet cone raycast, recoil, flash, smoke, and haptics.
+## Fires one shotgun shell with a difficulty-scaled cone raycast, recoil, flash, smoke, and haptics.
 func request_fire() -> bool:
+	if not _controls_enabled:
+		return false
 	if _reload_stage != ReloadStage.NONE or _fire_timer > 0.0:
 		return false
 
@@ -351,7 +446,6 @@ func request_fire() -> bool:
 	_fire_timer = fire_cooldown
 	ammo_changed.emit(_shells_remaining)
 
-	# Trigger muzzle flash, smoke particles, audio blast, and Android haptic pulse.
 	muzzle_flash.visible = true
 	muzzle_flash.rotation.z = randf_range(0.0, TAU)
 	muzzle_light.light_energy = 4.5
@@ -363,7 +457,6 @@ func request_fire() -> bool:
 	if OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]:
 		Input.vibrate_handheld(45)
 
-	# Apply procedural spring-damper recoil impulses.
 	var ads_recoil_scale := 0.72 if is_ads_effective() else 1.0
 	_gun_kick_z_vel += kick_z_impulse * 12.0 * ads_recoil_scale
 	_gun_kick_pitch_vel += deg_to_rad(kick_pitch_deg) * 11.0 * ads_recoil_scale
@@ -400,9 +493,11 @@ func _fire_pellet_cone_raycast() -> int:
 	for i in range(pellet_count):
 		var offset_x := 0.0
 		var offset_y := 0.0
-		if i > 0:
-			var angle := (float(i - 1) / float(ring_count)) * TAU + randf_range(-0.24, 0.24)
-			var radius := randf_range(0.42, 1.0) * tan(spread_rad)
+		if i > 0 and spread_rad > 0.0001:
+			var angle := (float(i - 1) / float(ring_count)) * TAU + randf_range(-0.22, 0.22)
+			# Spread pellets smoothly up to the crosshair circle perimeter.
+			var radial_frac := randf_range(0.45, 0.98)
+			var radius := radial_frac * tan(spread_rad)
 			offset_x = cos(angle) * radius
 			offset_y = sin(angle) * radius
 
@@ -428,6 +523,8 @@ func _fire_pellet_cone_raycast() -> int:
 
 ## Starts the 4-stage 1.4s break-action reload when chambers are not full.
 func request_reload() -> bool:
+	if not _controls_enabled:
+		return false
 	if _reload_stage != ReloadStage.NONE:
 		return false
 	if _shells_remaining >= max_shells:
@@ -442,6 +539,8 @@ func request_reload() -> bool:
 
 
 func toggle_ads() -> void:
+	if not _controls_enabled:
+		return
 	set_ads(not _ads_enabled)
 
 

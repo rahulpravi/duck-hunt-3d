@@ -50,6 +50,7 @@ var _tumble_axis: Vector3 = Vector3(1.0, 0.4, 0.7)
 var _tumble_speed: float = 8.5
 var _sink_timer: float = 0.0
 var _score_multiplier: float = 1.0
+var _is_ambient: bool = false
 
 
 func _ready() -> void:
@@ -59,24 +60,30 @@ func _ready() -> void:
 	_phase_offset = randf_range(0.0, TAU)
 
 
-## Configures the curved quadratic Bezier flight path and per-round difficulty scaling.
+## Configures the curved quadratic Bezier flight path and per-round/mode scaling.
 func setup_flight(
 	start_pos: Vector3,
 	control_pos: Vector3,
 	end_pos: Vector3,
 	speed: float,
-	score_mult: float = 1.0
+	score_mult: float = 1.0,
+	ambient: bool = false
 ) -> void:
 	_start_pos = start_pos
 	_control_pos = control_pos
 	_end_pos = end_pos
 	flight_speed = speed
 	_score_multiplier = score_mult
+	_is_ambient = ambient
 	_arc_length = maxf(10.0, _estimate_bezier_length(_start_pos, _control_pos, _end_pos))
 	global_position = _start_pos
 	_progress = 0.0
 	_flight_time = 0.0
 	_state = State.FLYING
+
+	hitbox.monitorable = not _is_ambient
+	body_collider.disabled = _is_ambient
+	wing_collider.disabled = _is_ambient
 
 	var initial_dir := _sample_bezier(0.02) - _start_pos
 	if initial_dir.length_squared() > 0.0001:
@@ -154,7 +161,7 @@ func _update_dying(delta: float) -> void:
 
 ## Called by the player's shotgun pellet raycast when any pellet intersects Hitbox.
 func register_hit(hit_world_pos: Vector3, shooter_pos: Vector3) -> bool:
-	if _state != State.FLYING:
+	if _state != State.FLYING or _is_ambient:
 		return false
 
 	_state = State.DYING

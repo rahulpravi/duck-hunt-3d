@@ -3,6 +3,13 @@ class_name DuckSpawner
 
 const DUCK_SCENE: PackedScene = preload("res://scenes/Duck.tscn")
 
+enum GameState {
+	HOME,
+	PLAYING,
+	PAUSED,
+	GAME_OVER,
+}
+
 @export_group("Scene References")
 @export var player_path: NodePath = NodePath("../BoatRoot/PlayerRig")
 @export var hud_path: NodePath = NodePath("../HUD")
@@ -28,11 +35,13 @@ const DUCK_SCENE: PackedScene = preload("res://scenes/Duck.tscn")
 var _ducks_container: Node3D
 var _splash_container: Node3D
 
+var _game_state: GameState = GameState.HOME
 var _current_round_idx: int = 0
 var _round_ducks_spawned: int = 0
 var _round_ducks_resolved: int = 0
 var _duck_statuses: Array[int] = []
 var _active_ducks: Array[DuckController] = []
+var _ambient_ducks: Array[DuckController] = []
 
 var _score: int = 0
 var _streak: int = 0
@@ -45,7 +54,7 @@ var _multi_kill_timer: float = 0.0
 var _multi_kill_count: int = 0
 var _pending_wave_timer: float = 0.0
 var _pending_next_round_timer: float = -1.0
-var _game_finished: bool = false
+var _ambient_spawn_timer: float = 0.0
 var _boat_bob_time: float = 0.0
 
 var _audio_hit: AudioStreamPlayer
@@ -57,7 +66,7 @@ var _sfx_splash: AudioStreamWAV
 var _round_configs: Array[Dictionary] = [
 	{
 		"name": "Dawn Mist",
-		"subtitle": "Early Sunrise Over Reeds • Wave Speed: Calm",
+		"subtitle": "Early Sunrise Over Reeds • Calm Pace",
 		"sky_top": Color(0.15, 0.24, 0.44),
 		"sky_horizon": Color(0.90, 0.56, 0.42),
 		"ground_bottom": Color(0.14, 0.16, 0.22),
@@ -75,7 +84,7 @@ var _round_configs: Array[Dictionary] = [
 	},
 	{
 		"name": "Morning Clear",
-		"subtitle": "Crisp Lake Glare • Wave Speed: Brisk",
+		"subtitle": "Crisp Lake Glare • Brisk Flight",
 		"sky_top": Color(0.16, 0.46, 0.80),
 		"sky_horizon": Color(0.68, 0.84, 0.94),
 		"ground_bottom": Color(0.16, 0.24, 0.28),
@@ -93,7 +102,7 @@ var _round_configs: Array[Dictionary] = [
 	},
 	{
 		"name": "Golden Dusk",
-		"subtitle": "Twilight Flock • Wave Speed: Fast",
+		"subtitle": "Twilight Flock • Fast Crossing",
 		"sky_top": Color(0.10, 0.11, 0.26),
 		"sky_horizon": Color(0.92, 0.40, 0.20),
 		"ground_bottom": Color(0.10, 0.09, 0.15),
@@ -115,18 +124,25 @@ var _target_palette: Dictionary = {}
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
 	_ducks_container = Node3D.new()
 	_ducks_container.name = "DucksContainer"
+	_ducks_container.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_ducks_container)
 
 	_splash_container = Node3D.new()
 	_splash_container.name = "SplashContainer"
+	_splash_container.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_splash_container)
+
+	if boat_root != null:
+		boat_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 
 	_setup_audio()
 	_connect_signals()
 	_apply_palette_immediate(_round_configs[0])
-	call_deferred("start_new_game")
+	call_deferred("enter_home")
 
 
 func _setup_audio() -> void:
@@ -160,32 +176,55 @@ func _connect_signals() -> void:
 				hud.set_reload_stage(stage, stage_name)
 		)
 		player.water_pellet_hit.connect(_on_water_pellet_hit)
+		player.pause_requested.connect(pause_game)
 
 	if hud != null:
 		hud.fire_pressed.connect(func() -> void:
-			if player != null:
+			if player != null and _game_state == GameState.PLAYING:
 				player.request_fire()
 		)
 		hud.ads_toggled.connect(func() -> void:
-			if player != null:
+			if player != null and _game_state == GameState.PLAYING:
 				player.toggle_ads()
 		)
 		hud.reload_pressed.connect(func() -> void:
-			if player != null:
+			if player != null and _game_state == GameState.PLAYING:
 				player.request_reload()
 		)
 		hud.recenter_pressed.connect(func() -> void:
-			if player != null:
+			if player != null and _game_state == GameState.PLAYING:
 				player.recenter_gyro()
 		)
+		hud.pause_pressed.connect(pause_game)
+		hud.play_pressed.connect(start_new_game)
 		hud.play_again_pressed.connect(start_new_game)
+		hud.resume_pressed.connect(resume_game)
+		hud.home_pressed.connect(enter_home)
 
 
+## Enters the live animated 3D lake Home Screen with ambient ducks.
+func enter_home() -> void:
+	get_tree().paused = false
+	_clear_all_ducks()
+	_game_state = GameState.HOME
+	_pending_next_round_timer = -1.0
+	_target_palette = _round_configs[0]
+
+	if player != null:
+		player.set_controls_enabled(false)
+		player.reset_for_hunt()
+
+	if hud != null:
+		hud.show_home_screen()
+
+	_spawn_ambient_flock(3)
+
+
+## Transitions from Home Screen or Summary into Round 1 gameplay.
 func start_new_game() -> void:
-	for duck in _active_ducks:
-		if is_instance_valid(duck):
-			duck.queue_free()
-	_active_ducks.clear()
+	get_tree().paused = false
+	_clear_all_ducks()
+	_game_state = GameState.PLAYING
 
 	_score = 0
 	_streak = 0
@@ -195,14 +234,57 @@ func start_new_game() -> void:
 	_total_ducks_flown = 0
 	_multi_kill_count = 0
 	_multi_kill_timer = 0.0
-	_game_finished = false
 	_pending_next_round_timer = -1.0
 
+	if player != null:
+		player.sync_from_config()
+		player.reset_for_hunt()
+		player.set_controls_enabled(true)
+
 	if hud != null:
-		hud.hide_summary()
+		hud.show_gameplay_hud()
 		hud.update_score(_score, _streak, _total_hits, _total_shots)
 
 	_start_round(0)
+
+
+func pause_game() -> void:
+	if _game_state != GameState.PLAYING:
+		return
+	_game_state = GameState.PAUSED
+	if player != null:
+		player.set_controls_enabled(false)
+	get_tree().paused = true
+	if hud != null:
+		hud.show_pause_menu(_score)
+
+
+func resume_game() -> void:
+	if _game_state != GameState.PAUSED:
+		return
+	get_tree().paused = false
+	_game_state = GameState.PLAYING
+	if hud != null:
+		hud.hide_pause_and_settings()
+	if player != null:
+		player.sync_from_config()
+		player.set_controls_enabled(true)
+
+
+func get_game_state() -> GameState:
+	return _game_state
+
+
+func _clear_all_ducks() -> void:
+	for duck in _active_ducks:
+		if is_instance_valid(duck):
+			duck.queue_free()
+	_active_ducks.clear()
+
+	for duck in _ambient_ducks:
+		if is_instance_valid(duck):
+			duck.queue_free()
+	_ambient_ducks.clear()
 
 
 func _start_round(round_idx: int) -> void:
@@ -228,6 +310,9 @@ func _start_round(round_idx: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
+
 	var dt := minf(delta, 0.05)
 
 	if hud != null and player != null:
@@ -236,13 +321,21 @@ func _process(delta: float) -> void:
 	_update_boat_bob(dt)
 	_update_atmosphere_transition(dt)
 
+	if _game_state == GameState.HOME:
+		if _ambient_ducks.size() < 3:
+			_ambient_spawn_timer -= dt
+			if _ambient_spawn_timer <= 0.0:
+				_spawn_ambient_flock(1)
+				_ambient_spawn_timer = 1.2
+		return
+
+	if _game_state != GameState.PLAYING:
+		return
+
 	if _multi_kill_timer > 0.0:
 		_multi_kill_timer -= dt
 		if _multi_kill_timer <= 0.0:
 			_multi_kill_count = 0
-
-	if _game_finished:
-		return
 
 	if _pending_next_round_timer > 0.0:
 		_pending_next_round_timer -= dt
@@ -261,19 +354,45 @@ func _update_boat_bob(delta: float) -> void:
 	if boat_root == null:
 		return
 	_boat_bob_time += delta
-	# Gentle buoyant swell keeps aiming natural while grounding the wooden skiff on water.
 	boat_root.position.y = sin(_boat_bob_time * 1.35) * 0.028
 	boat_root.rotation.z = sin(_boat_bob_time * 0.95) * deg_to_rad(0.65)
 	boat_root.rotation.x = cos(_boat_bob_time * 1.15) * deg_to_rad(0.45)
 
 
+func _spawn_ambient_flock(count: int) -> void:
+	for i in range(count):
+		var duck := DUCK_SCENE.instantiate() as DuckController
+		_ducks_container.add_child(duck)
+		var dir_sign := 1.0 if randf() > 0.5 else -1.0
+		var z_a := -randf_range(32.0, 52.0)
+		var z_b := -randf_range(30.0, 50.0)
+		var span := randf_range(38.0, 52.0)
+		var start_pos := Vector3(-dir_sign * span, randf_range(5.0, 11.0), z_a)
+		var control_pos := Vector3(randf_range(-10.0, 10.0), randf_range(8.5, 14.5), -randf_range(28.0, 44.0))
+		var end_pos := Vector3(dir_sign * span, randf_range(6.0, 12.0), z_b)
+		duck.setup_flight(start_pos, control_pos, end_pos, randf_range(8.5, 11.5), 1.0, true)
+		duck.escaped.connect(_on_ambient_duck_finished)
+		_ambient_ducks.append(duck)
+
+
+func _on_ambient_duck_finished(duck: DuckController) -> void:
+	_ambient_ducks.erase(duck)
+
+
 func _spawn_next_wave() -> void:
 	var cfg: Dictionary = _round_configs[_current_round_idx]
+	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	var diff_cfg: Dictionary = game_cfg.get_difficulty_config() if game_cfg != null else {}
+	var speed_mult := float(diff_cfg.get("speed_mult", 1.0))
+	var diff_score_mult := float(diff_cfg.get("score_mult", 1.0))
+	var dist_min := float(diff_cfg.get("distance_min", 24.0))
+	var dist_max := float(diff_cfg.get("distance_max", 38.0))
+
 	var remaining := ducks_per_round - _round_ducks_spawned
 	var max_wave: int = int(cfg["wave_size_max"])
 	var wave_count := mini(remaining, randi_range(1, max_wave))
 	var speed_range: Vector2 = cfg["speed_range"]
-	var score_mult: float = float(cfg["score_mult"])
+	var score_mult: float = float(cfg["score_mult"]) * diff_score_mult
 
 	for i in range(wave_count):
 		var duck_index := _round_ducks_spawned
@@ -284,9 +403,9 @@ func _spawn_next_wave() -> void:
 		_ducks_container.add_child(duck)
 		duck.set_meta("round_index", duck_index)
 
-		var flight := _generate_curved_flight_path(i, wave_count)
-		var spd := randf_range(speed_range.x, speed_range.y)
-		duck.setup_flight(flight["start"], flight["control"], flight["end"], spd, score_mult)
+		var flight := _generate_curved_flight_path(i, wave_count, dist_min, dist_max)
+		var spd := randf_range(speed_range.x, speed_range.y) * speed_mult
+		duck.setup_flight(flight["start"], flight["control"], flight["end"], spd, score_mult, false)
 
 		duck.killed.connect(_on_duck_killed)
 		duck.escaped.connect(_on_duck_escaped)
@@ -296,21 +415,20 @@ func _spawn_next_wave() -> void:
 	_pending_wave_timer = inter_wave_delay
 
 
-func _generate_curved_flight_path(slot_idx: int, wave_count: int) -> Dictionary:
-	# Alternate crossing directions from left/right reed banks across the forward lake arc.
+func _generate_curved_flight_path(slot_idx: int, wave_count: int, dist_min: float, dist_max: float) -> Dictionary:
 	var dir_sign := 1.0 if ((slot_idx + randi() % 2) % 2 == 0) else -1.0
-	var depth_start := -randf_range(24.0, 48.0)
-	var depth_end := -randf_range(22.0, 52.0)
-	var lateral_span := randf_range(34.0, 48.0)
+	var depth_start := -randf_range(dist_min, dist_max)
+	var depth_end := -randf_range(dist_min, dist_max)
+	var lateral_span := clampf(dist_max * 1.05, 24.0, 50.0) + randf_range(-3.0, 4.0)
 
-	var y_start := randf_range(4.2, 9.5) + float(slot_idx) * 1.1
-	var y_peak := randf_range(9.0, 17.5)
-	var y_end := randf_range(5.5, 13.5)
+	var y_start := randf_range(3.8, 8.8) + float(slot_idx) * 0.9
+	var y_peak := randf_range(7.8, 15.8)
+	var y_end := randf_range(4.8, 12.0)
 
 	var start_pos := Vector3(-dir_sign * lateral_span, y_start, depth_start)
 	var end_pos := Vector3(dir_sign * lateral_span, y_end, depth_end)
-	var curve_z := -randf_range(16.0, 44.0) - float(slot_idx) * 2.5
-	var curve_x := randf_range(-10.0, 10.0) + (float(slot_idx - wave_count / 2) * 3.0)
+	var curve_z := -randf_range(dist_min * 0.9, dist_max) - float(slot_idx) * 1.5
+	var curve_x := randf_range(-9.0, 9.0) + (float(slot_idx - wave_count / 2) * 3.0)
 	var control_pos := Vector3(curve_x, y_peak, curve_z)
 
 	return {
@@ -321,6 +439,8 @@ func _generate_curved_flight_path(slot_idx: int, wave_count: int) -> Dictionary:
 
 
 func _on_player_shot_fired(_shells_remaining: int, pellets_hit_count: int) -> void:
+	if _game_state != GameState.PLAYING:
+		return
 	_total_shots += 1
 	if pellets_hit_count <= 0:
 		_streak = 0
@@ -408,9 +528,17 @@ func _check_round_completion() -> void:
 				2.0
 			)
 	else:
-		_game_finished = true
+		_game_state = GameState.GAME_OVER
+		if player != null:
+			player.set_controls_enabled(false)
+		var is_new_best := false
+		var best := _score
+		var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+		if game_cfg != null:
+			is_new_best = game_cfg.submit_score(_score)
+			best = game_cfg.get_best_score()
 		if hud != null:
-			hud.show_game_summary(_score, _total_hits, _total_ducks_flown, _best_streak, _total_shots)
+			hud.show_game_summary(_score, best, is_new_best, _total_hits, _total_ducks_flown, _best_streak, _total_shots)
 
 
 func _on_water_pellet_hit(world_pos: Vector3) -> void:
