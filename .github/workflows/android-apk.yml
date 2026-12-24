@@ -88,8 +88,8 @@ jobs:
       - name: Generate Debug Keystore and Configure Godot Editor Settings
         run: |
           set -euo pipefail
-          mkdir -p "${HOME}/.config/godot/keystores"
-          KEYSTORE_PATH="${HOME}/.config/godot/keystores/debug.keystore"
+          KEYSTORE_PATH="/tmp/debug.keystore"
+          rm -f "$KEYSTORE_PATH"
 
           keytool -genkeypair -v \
             -keystore "$KEYSTORE_PATH" \
@@ -101,6 +101,11 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+          test -s "$KEYSTORE_PATH"
+          test -d "${JAVA_HOME}"
+          test -d "${ANDROID_HOME}"
+
+          mkdir -p "${HOME}/.config/godot"
           cat <<EOF > "${HOME}/.config/godot/editor_settings-4.8.tres"
           [gd_resource type="EditorSettings" format=3]
 
@@ -117,11 +122,23 @@ jobs:
           godot --headless --import --quit
 
       - name: Export Android Debug APK
-        env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: "${HOME}/.config/godot/keystores/debug.keystore"
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: "androiddebugkey"
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: "android"
         run: |
+          set -euo pipefail
+          KEYSTORE_PATH="/tmp/debug.keystore"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "Debug keystore missing or empty at $KEYSTORE_PATH" >&2
+            exit 1
+          fi
+          ls -lh "$KEYSTORE_PATH"
+
+          sed -i \
+            -e 's|^keystore/debug=.*|keystore/debug="/tmp/debug.keystore"|' \
+            -e 's|^keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' \
+            -e 's|^keystore/debug_password=.*|keystore/debug_password="android"|' \
+            export_presets.cfg
+
+          grep -E '^keystore/debug(_user|_password)?=' export_presets.cfg
+
           mkdir -p "$(dirname "$APK_OUTPUT_PATH")"
           godot --headless --verbose --export-debug "$EXPORT_PRESET_NAME" "$APK_OUTPUT_PATH"
           ls -lh "$APK_OUTPUT_PATH"
