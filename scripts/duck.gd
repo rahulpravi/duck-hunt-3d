@@ -29,7 +29,9 @@ enum State {
 
 @onready var visual_root: Node3D = $VisualRoot
 @onready var left_wing_pivot: Node3D = $VisualRoot/LeftWingPivot
+@onready var left_elbow_pivot: Node3D = $VisualRoot/LeftWingPivot/ElbowPivot
 @onready var right_wing_pivot: Node3D = $VisualRoot/RightWingPivot
+@onready var right_elbow_pivot: Node3D = $VisualRoot/RightWingPivot/ElbowPivot
 @onready var hitbox: Area3D = $Hitbox
 @onready var body_collider: CollisionShape3D = $Hitbox/BodyCollider
 @onready var wing_collider: CollisionShape3D = $Hitbox/WingCollider
@@ -51,6 +53,8 @@ var _tumble_speed: float = 8.5
 var _sink_timer: float = 0.0
 var _score_multiplier: float = 1.0
 var _is_ambient: bool = false
+var _has_custom_duck_glb: bool = false
+var _custom_anim_player: AnimationPlayer = null
 
 
 func _ready() -> void:
@@ -58,6 +62,7 @@ func _ready() -> void:
 	hitbox.set_meta("duck", self)
 	_flap_phase = randf_range(0.0, TAU)
 	_phase_offset = randf_range(0.0, TAU)
+	_try_swap_custom_duck_glb()
 
 
 ## Configures the curved quadratic Bezier flight path and per-round/mode scaling.
@@ -131,6 +136,9 @@ func _update_flying(delta: float) -> void:
 		visual_root.basis = target_basis.rotated(forward, _bank_angle)
 
 	# Asymmetric wing flap stroke with brief gliding beats when descending.
+	if _has_custom_duck_glb and _custom_anim_player != null:
+		return
+
 	var climb_factor := clampf(_velocity.y * 0.15 + 1.0, 0.72, 1.45)
 	_flap_phase += delta * flap_frequency * climb_factor
 	var flap_wave := sin(_flap_phase) + 0.22 * sin(_flap_phase * 2.0)
@@ -138,8 +146,17 @@ func _update_flying(delta: float) -> void:
 	var wing_roll := flap_wave * max_rad
 	var wing_pitch := cos(_flap_phase) * deg_to_rad(10.0)
 
-	left_wing_pivot.rotation = Vector3(wing_pitch, 0.0, -wing_roll)
-	right_wing_pivot.rotation = Vector3(wing_pitch, 0.0, wing_roll)
+	if left_wing_pivot != null:
+		left_wing_pivot.rotation = Vector3(wing_pitch, 0.0, -wing_roll)
+	if right_wing_pivot != null:
+		right_wing_pivot.rotation = Vector3(wing_pitch, 0.0, wing_roll)
+
+	# Fluid two-segment elbow whip trailing the inner shoulder stroke.
+	var outer_wave := sin(_flap_phase - 0.68) * deg_to_rad(32.0)
+	if left_elbow_pivot != null:
+		left_elbow_pivot.rotation = Vector3(0.0, 0.0, -outer_wave)
+	if right_elbow_pivot != null:
+		right_elbow_pivot.rotation = Vector3(0.0, 0.0, outer_wave)
 
 
 func _update_dying(delta: float) -> void:
@@ -149,8 +166,17 @@ func _update_dying(delta: float) -> void:
 	global_position += _velocity * delta
 
 	visual_root.rotate(_tumble_axis, _tumble_speed * delta)
-	left_wing_pivot.rotation.z = lerpf(left_wing_pivot.rotation.z, deg_to_rad(-65.0), minf(1.0, delta * 8.0))
-	right_wing_pivot.rotation.z = lerpf(right_wing_pivot.rotation.z, deg_to_rad(65.0), minf(1.0, delta * 8.0))
+	if _has_custom_duck_glb and _custom_anim_player != null:
+		_custom_anim_player.speed_scale = 0.25
+	else:
+		if left_wing_pivot != null:
+			left_wing_pivot.rotation.z = lerpf(left_wing_pivot.rotation.z, deg_to_rad(-65.0), minf(1.0, delta * 8.0))
+		if right_wing_pivot != null:
+			right_wing_pivot.rotation.z = lerpf(right_wing_pivot.rotation.z, deg_to_rad(65.0), minf(1.0, delta * 8.0))
+		if left_elbow_pivot != null:
+			left_elbow_pivot.rotation.z = lerpf(left_elbow_pivot.rotation.z, deg_to_rad(42.0), minf(1.0, delta * 8.0))
+		if right_elbow_pivot != null:
+			right_elbow_pivot.rotation.z = lerpf(right_elbow_pivot.rotation.z, deg_to_rad(-42.0), minf(1.0, delta * 8.0))
 
 	if global_position.y <= water_level_y:
 		global_position.y = water_level_y
@@ -175,6 +201,14 @@ func register_hit(hit_world_pos: Vector3, shooter_pos: Vector3) -> bool:
 	_tumble_axis = Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6), randf_range(-1.0, 1.0)).normalized()
 	if _tumble_axis.length_squared() < 0.01:
 		_tumble_axis = Vector3.RIGHT
+
+	if _has_custom_duck_glb and _custom_anim_player != null:
+		var custom_root := visual_root.get_node_or_null("CustomDuckGLB")
+		if custom_root != null:
+			var hit_anim := AssetLoaderUtil.find_animation(custom_root, PackedStringArray(["hit_in_air", "dead_carry"]), false)
+			if not hit_anim.is_empty():
+				_custom_anim_player.play(hit_anim["name"])
+				_custom_anim_player.speed_scale = 1.0
 
 	death_feathers.global_position = hit_world_pos
 	death_feathers.emitting = true
@@ -221,3 +255,117 @@ func _estimate_bezier_length(p0: Vector3, p1: Vector3, p2: Vector3) -> float:
 		total += prev.distance_to(pt)
 		prev = pt
 	return total
+
+
+## Automatically swaps placeholder meshes if `res://assets/models/duck.glb` is present.
+func _try_swap_custom_duck_glb(custom_path: String = "res://assets/models/duck.glb") -> void:
+	var custom_root := AssetLoaderUtil.instantiate_glb(custom_path)
+	if custom_root == null:
+		return
+	for child in visual_root.get_children():
+		child.visible = false
+
+	var norm_pivot := Node3D.new()
+	norm_pivot.name = "CustomDuckGLB"
+	visual_root.add_child(norm_pivot)
+	norm_pivot.add_child(custom_root)
+
+	_has_custom_duck_glb = true
+	var anim_info := AssetLoaderUtil.find_animation(custom_root, PackedStringArray(["fly_fwd", "fly_forward", "flying", "flight", "fly", "flap", "glide", "idle"]), true)
+	if not anim_info.is_empty():
+		var ap := anim_info["player"] as AnimationPlayer
+		var anim_name: StringName = anim_info["name"]
+		if ap != null:
+			var anim := ap.get_animation(anim_name)
+			if anim != null:
+				anim.loop_mode = Animation.LOOP_LINEAR
+			ap.play(anim_name)
+			ap.advance(0.02)
+			_custom_anim_player = ap
+
+	# Measure active Skeleton3D pose (or fallback to mesh AABB) so animated beak faces -Z and wingspan is ~0.90m.
+	var span := 0.0
+	var center_offset := Vector3.ZERO
+	var yaw_fix := 0.0
+	var sk := custom_root.find_child("*", true, false)
+	var sk_node: Skeleton3D = null
+	for cand in custom_root.find_children("*", "Skeleton3D", true, false):
+		sk_node = cand as Skeleton3D
+		break
+	if sk_node != null and sk_node.get_bone_count() > 0:
+		var b_min := Vector3(1e6, 1e6, 1e6)
+		var b_max := Vector3(-1e6, -1e6, -1e6)
+		var head_z_sum := 0.0
+		var head_count := 0
+		var tail_z_sum := 0.0
+		var tail_count := 0
+		var hips_pos := Vector3.ZERO
+		var has_hips := false
+		for bi in range(sk_node.get_bone_count()):
+			var p := AssetLoaderUtil.bone_origin_in_ancestor(custom_root, sk_node, bi)
+			b_min = Vector3(minf(b_min.x, p.x), minf(b_min.y, p.y), minf(b_min.z, p.z))
+			b_max = Vector3(maxf(b_max.x, p.x), maxf(b_max.y, p.y), maxf(b_max.z, p.z))
+			var bn := sk_node.get_bone_name(bi).to_lower()
+			if "head" in bn or "beak" in bn or "bill" in bn:
+				head_z_sum += p.z
+				head_count += 1
+			elif "tail" in bn:
+				tail_z_sum += p.z
+				tail_count += 1
+			elif "hips" in bn or "pelvis" in bn:
+				hips_pos = p
+				has_hips = true
+		var b_size := b_max - b_min
+		span = maxf(b_size.x, b_size.z)
+		if head_count > 0 and tail_count > 0 and (head_z_sum / float(head_count)) > (tail_z_sum / float(tail_count)):
+			yaw_fix = PI
+		center_offset = hips_pos if has_hips else ((b_min + b_max) * 0.5)
+	else:
+		var box := AssetLoaderUtil.compute_local_aabb(custom_root)
+		span = maxf(box.size.x, box.size.z)
+		center_offset = box.get_center()
+
+	if span > 0.05:
+		var scale_factor := 1.20 / span
+		norm_pivot.rotation.y = yaw_fix
+		norm_pivot.scale = Vector3.ONE * scale_factor
+		var rot_center := Basis(Vector3.UP, yaw_fix) * center_offset
+		norm_pivot.position = -rot_center * scale_factor
+
+	_enhance_duck_materials(custom_root)
+
+	if _custom_anim_player != null:
+		var playing_name := _custom_anim_player.current_animation
+		var cur_anim := _custom_anim_player.get_animation(playing_name) if playing_name != &"" else null
+		if cur_anim != null:
+			_custom_anim_player.seek(randf_range(0.0, maxf(0.1, cur_anim.length)), true)
+		_custom_anim_player.speed_scale = randf_range(0.92, 1.16)
+	else:
+		var l_wing := custom_root.find_child("LeftWingPivot", true, false) as Node3D
+		var r_wing := custom_root.find_child("RightWingPivot", true, false) as Node3D
+		if l_wing != null:
+			left_wing_pivot = l_wing
+			left_elbow_pivot = l_wing.find_child("ElbowPivot", true, false) as Node3D
+		if r_wing != null:
+			right_wing_pivot = r_wing
+			right_elbow_pivot = r_wing.find_child("ElbowPivot", true, false) as Node3D
+		if l_wing == null or r_wing == null:
+			_custom_anim_player = null
+			left_wing_pivot = null
+			right_wing_pivot = null
+
+
+func _enhance_duck_materials(root_node: Node) -> void:
+	for node in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var surf_mat := mi.get_active_material(s)
+			if surf_mat is BaseMaterial3D:
+				var mat := (surf_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+				mat.disable_fog = true
+				# Boost slight plumage saturation/dark contrast so ducks read sharply against sky.
+				mat.albedo_color = mat.albedo_color.darkened(0.06)
+				mat.roughness = clampf(mat.roughness, 0.35, 0.85)
+				mi.set_surface_override_material(s, mat)

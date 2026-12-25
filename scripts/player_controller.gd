@@ -40,8 +40,8 @@ enum ReloadStage {
 @export var hip_fov: float = 70.0
 @export var ads_fov: float = 38.0
 @export var ads_lerp_speed: float = 12.0
-@export var hip_gun_pos: Vector3 = Vector3(0.18, -0.17, -0.34)
-@export var ads_gun_pos: Vector3 = Vector3(0.0, -0.086, -0.27)
+@export var hip_gun_pos: Vector3 = Vector3(0.19, -0.155, -0.34)
+@export var ads_gun_pos: Vector3 = Vector3(0.0, -0.108, -0.29)
 
 @export_group("Shotgun Combat")
 @export var max_shells: int = 2
@@ -68,11 +68,13 @@ enum ReloadStage {
 @onready var camera: Camera3D = $YawPivot/PitchPivot/CameraPivot/Camera3D
 @onready var shotgun_pivot: Node3D = $YawPivot/PitchPivot/ShotgunPivot
 @onready var shotgun_root: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot
+@onready var custom_model_anchor: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/CustomModelAnchor
 @onready var barrel_pivot: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot
 @onready var muzzle_point: Marker3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint
 @onready var muzzle_flash: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash
 @onready var muzzle_light: OmniLight3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash/FlashLight
 @onready var muzzle_smoke: CPUParticles3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleSmoke
+@onready var barrel_wisps: CPUParticles3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/BarrelWisps
 @onready var shell_top: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/ChamberAnchor/ShellTop
 @onready var shell_bottom: Node3D = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/ChamberAnchor/ShellBottom
 @onready var anim_player: AnimationPlayer = $YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/AnimationPlayer
@@ -91,8 +93,21 @@ var _reload_stage: ReloadStage = ReloadStage.NONE
 var _fire_timer: float = 0.0
 var _auto_reload_timer: float = -1.0
 var _flash_timer: float = 0.0
+var _wisp_timer: float = 0.0
 var _idle_sway_time: float = 0.0
 var _is_desktop: bool = false
+var _has_custom_shotgun: bool = false
+var _custom_reload_anim_name: StringName = &""
+var _procedural_reload_timer: float = -1.0
+var _custom_barrel_pivot: Node3D = null
+var _custom_release_pivot: Node3D = null
+var _custom_chamber_anchor: Node3D = null
+var _custom_shell_a: Node3D = null
+var _custom_shell_b: Node3D = null
+var _custom_shell_a_rest: Vector3 = Vector3(-0.013, 0.0, 0.0)
+var _custom_shell_b_rest: Vector3 = Vector3(0.013, 0.0, 0.0)
+var _second_insert_sfx_played: bool = false
+var _reload_anim_connected: bool = false
 
 # Spring-damper state variables for realistic procedural recoil recovery.
 var _gun_kick_z: float = 0.0
@@ -124,6 +139,7 @@ func _ready() -> void:
 	muzzle_light.light_energy = 0.0
 
 	_setup_audio()
+	_try_swap_custom_shotgun_glb()
 	anim_player.animation_finished.connect(_on_reload_animation_finished)
 
 	_is_desktop = not DisplayServer.is_touchscreen_available() and OS.get_name() in ["Windows", "macOS", "Linux"]
@@ -168,11 +184,16 @@ func set_controls_enabled(enabled: bool) -> void:
 ## Resets weapon state, ammo, ADS, recoil springs, and aim for a fresh hunt.
 func reset_for_hunt() -> void:
 	_auto_reload_timer = -1.0
+	_procedural_reload_timer = -1.0
+	_second_insert_sfx_played = false
 	_fire_timer = 0.0
 	_reload_stage = ReloadStage.NONE
-	if anim_player.is_playing():
-		anim_player.stop()
-	anim_player.play(&"RESET")
+	if anim_player != null:
+		if anim_player.is_playing():
+			anim_player.stop()
+		if anim_player.has_animation(&"RESET"):
+			anim_player.play(&"RESET")
+	_reset_custom_reload_poses()
 	_shells_remaining = max_shells
 	shell_top.visible = true
 	shell_bottom.visible = true
@@ -194,10 +215,10 @@ func reset_for_hunt() -> void:
 
 func _setup_audio() -> void:
 	_sfx_blast = ProceduralSoundBank.create_shotgun_blast()
-	_sfx_open = ProceduralSoundBank.create_mechanical_click(420.0, 28.0, 0.11, 0.42)
-	_sfx_eject = ProceduralSoundBank.create_mechanical_click(760.0, 34.0, 0.09, 0.35)
-	_sfx_insert = ProceduralSoundBank.create_mechanical_click(580.0, 38.0, 0.08, 0.38)
-	_sfx_close = ProceduralSoundBank.create_mechanical_click(260.0, 24.0, 0.14, 0.55)
+	_sfx_open = ProceduralSoundBank.create_hinge_open()
+	_sfx_eject = ProceduralSoundBank.create_shell_eject()
+	_sfx_insert = ProceduralSoundBank.create_shell_slide()
+	_sfx_close = ProceduralSoundBank.create_barrel_snap()
 	_sfx_dry = ProceduralSoundBank.create_mechanical_click(1100.0, 55.0, 0.05, 0.28)
 
 	_audio_shot = AudioStreamPlayer.new()
@@ -208,6 +229,15 @@ func _setup_audio() -> void:
 	_audio_mech = AudioStreamPlayer.new()
 	_audio_mech.volume_db = -5.0
 	add_child(_audio_mech)
+
+
+func _exit_tree() -> void:
+	if _audio_shot != null:
+		_audio_shot.stop()
+		_audio_shot.stream = null
+	if _audio_mech != null:
+		_audio_mech.stop()
+		_audio_mech.stream = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -296,7 +326,7 @@ func _update_gyroscope(delta: float) -> void:
 	else:
 		# Unrotated hardware portrait frame rotated 90 deg into landscape / reverse landscape.
 		yaw_rate = -raw_gyro.x if _reverse_landscape else raw_gyro.x
-		pitch_rate = raw_gyro.y if _reverse_landscape else -raw_gyro.y
+		pitch_rate = -raw_gyro.y if _reverse_landscape else raw_gyro.y
 
 	if invert_gyro_x:
 		yaw_rate = -yaw_rate
@@ -370,9 +400,14 @@ func _update_muzzle_flash(delta: float) -> void:
 			muzzle_flash.visible = false
 			muzzle_light.light_energy = 0.0
 		else:
-			var t := _flash_timer / 0.065
-			muzzle_light.light_energy = 4.5 * t
-			muzzle_flash.scale = Vector3.ONE * (0.8 + 0.5 * t)
+			var t := _flash_timer / 0.07
+			muzzle_light.light_energy = 5.6 * t
+			muzzle_flash.scale = Vector3.ONE * (0.85 + 0.55 * t)
+
+	if _wisp_timer > 0.0:
+		_wisp_timer -= delta
+		if _wisp_timer <= 0.0:
+			barrel_wisps.emitting = false
 
 
 func _update_reload_state_machine(delta: float) -> void:
@@ -385,11 +420,26 @@ func _update_reload_state_machine(delta: float) -> void:
 	if _reload_stage == ReloadStage.NONE:
 		return
 
-	var t := anim_player.current_animation_position if anim_player.is_playing() else 1.4
+	var t := 0.0
+	if _procedural_reload_timer >= 0.0:
+		_procedural_reload_timer += delta
+		t = _procedural_reload_timer
+		_animate_custom_model_reload(t)
+		if t >= 0.80 and not _second_insert_sfx_played:
+			_second_insert_sfx_played = true
+			_play_mech(_sfx_insert)
+		if t >= 1.4:
+			_procedural_reload_timer = -1.0
+			_finish_reload()
+			return
+	else:
+		var use_anim := _custom_reload_anim_name if (_has_custom_shotgun and _custom_reload_anim_name != &"") else &"reload"
+		t = anim_player.current_animation_position if anim_player.is_playing() and anim_player.current_animation == use_anim else 1.4
+
 	var next_stage := ReloadStage.CLOSING
 	if t < 0.30:
 		next_stage = ReloadStage.OPENING
-	elif t < 0.50:
+	elif t < 0.55:
 		next_stage = ReloadStage.EJECTING
 	elif t < 1.10:
 		next_stage = ReloadStage.INSERTING
@@ -398,6 +448,94 @@ func _update_reload_state_machine(delta: float) -> void:
 
 	if next_stage != _reload_stage:
 		_enter_reload_stage(next_stage)
+
+
+func _smoothstep01(x: float) -> float:
+	var c := clampf(x, 0.0, 1.0)
+	return c * c * (3.0 - 2.0 * c)
+
+
+func _animate_custom_model_reload(t: float) -> void:
+	if custom_model_anchor == null:
+		return
+
+	var target_pos := Vector3.ZERO
+	var target_rot := Vector3.ZERO
+	var barrel_pitch_deg := 0.0
+	var lever_yaw_deg := 0.0
+
+	if t < 0.30:
+		# Stage 1 (0.0s - 0.30s): Tilt gun inward, swing release lever, hinge barrel -38 deg open.
+		var k := _smoothstep01(t / 0.30)
+		target_pos = Vector3(-0.065 * k, -0.055 * k, 0.055 * k)
+		target_rot = Vector3(deg_to_rad(-18.0 * k), deg_to_rad(24.0 * k), deg_to_rad(28.0 * k))
+		barrel_pitch_deg = -38.0 * k
+		lever_yaw_deg = 28.0 * k
+		_set_custom_shells_pose(t > 0.08, _custom_shell_a_rest + Vector3(0.0, 0.0, 0.022 * k), _custom_shell_b_rest + Vector3(0.0, 0.0, 0.022 * k), Vector3.ZERO, Vector3.ZERO)
+	elif t < 0.55:
+		# Stage 2 (0.30s - 0.55s): Ejector kick + 2 spent red shells spin out in a parabolic arc.
+		var u := clampf((t - 0.30) / 0.25, 0.0, 1.0)
+		var bump := sin(u * PI)
+		target_pos = Vector3(-0.068, -0.062 - 0.018 * bump, 0.062 + 0.015 * bump)
+		target_rot = Vector3(deg_to_rad(-21.0 - 4.0 * bump), deg_to_rad(25.0), deg_to_rad(30.0))
+		barrel_pitch_deg = -38.0 - 3.5 * bump
+		lever_yaw_deg = 28.0
+
+		var arc_y_a := sin(u * PI) * 0.11 - u * u * 0.08
+		var arc_y_b := sin(u * PI) * 0.085 - u * u * 0.095
+		var p_a := _custom_shell_a_rest + Vector3(-0.03 * u, arc_y_a, 0.022 + 0.26 * u)
+		var p_b := _custom_shell_b_rest + Vector3(0.04 * u, arc_y_b, 0.022 + 0.23 * u)
+		var r_a := Vector3(-1.35 * u, 0.45 * u, -0.8 * u)
+		var r_b := Vector3(-1.15 * u, -0.55 * u, 0.9 * u)
+		_set_custom_shells_pose(u < 0.90, p_a, p_b, r_a, r_b)
+	elif t < 1.10:
+		# Stage 3 (0.55s - 1.10s): Slide 2 fresh shells cleanly into twin chambers sequentially.
+		var u := clampf((t - 0.55) / 0.55, 0.0, 1.0)
+		var rock := sin(u * TAU) * 0.012
+		target_pos = Vector3(-0.055, -0.045 + rock, 0.065)
+		target_rot = Vector3(deg_to_rad(-15.0 + rock * 140.0), deg_to_rad(22.0), deg_to_rad(26.0))
+		barrel_pitch_deg = -38.0
+		lever_yaw_deg = 24.0
+
+		var k_a := _smoothstep01((t - 0.55) / 0.26)
+		var k_b := _smoothstep01((t - 0.80) / 0.28)
+		var start_a := _custom_shell_a_rest + Vector3(-0.02, 0.06, 0.16)
+		var start_b := _custom_shell_b_rest + Vector3(0.02, 0.06, 0.16)
+		var p_a := start_a.lerp(_custom_shell_a_rest, k_a)
+		var p_b := start_b.lerp(_custom_shell_b_rest, k_b)
+		var r_a := Vector3(lerpf(-0.35, 0.0, k_a), 0.0, lerpf(0.22, 0.0, k_a))
+		var r_b := Vector3(lerpf(-0.35, 0.0, k_b), 0.0, lerpf(-0.22, 0.0, k_b))
+		_set_custom_shells_pose(true, p_a, p_b, r_a, r_b)
+		if _custom_shell_b != null:
+			_custom_shell_b.visible = t >= 0.78
+	else:
+		# Stage 4 (1.10s - 1.40s): Snap barrel sharply shut & return gun to firing pose.
+		var u := clampf((t - 1.10) / 0.30, 0.0, 1.0)
+		var snap := _smoothstep01(minf(1.0, (t - 1.10) / 0.18))
+		var settle := _smoothstep01(u)
+		target_pos = Vector3(-0.055 * (1.0 - settle), -0.045 * (1.0 - settle), 0.065 * (1.0 - settle))
+		target_rot = Vector3(deg_to_rad(-15.0 * (1.0 - settle)), deg_to_rad(22.0 * (1.0 - settle)), deg_to_rad(26.0 * (1.0 - settle)))
+		barrel_pitch_deg = -38.0 * (1.0 - snap)
+		lever_yaw_deg = 24.0 * (1.0 - snap)
+		_set_custom_shells_pose(snap < 0.70, _custom_shell_a_rest, _custom_shell_b_rest, Vector3.ZERO, Vector3.ZERO)
+
+	custom_model_anchor.position = target_pos
+	custom_model_anchor.rotation = target_rot
+	if _custom_barrel_pivot != null:
+		_custom_barrel_pivot.rotation.x = deg_to_rad(barrel_pitch_deg)
+	if _custom_release_pivot != null:
+		_custom_release_pivot.rotation.y = deg_to_rad(lever_yaw_deg)
+
+
+func _set_custom_shells_pose(vis: bool, pos_a: Vector3, pos_b: Vector3, rot_a: Vector3, rot_b: Vector3) -> void:
+	if _custom_shell_a != null:
+		_custom_shell_a.visible = vis
+		_custom_shell_a.position = pos_a
+		_custom_shell_a.rotation = rot_a
+	if _custom_shell_b != null:
+		_custom_shell_b.visible = vis
+		_custom_shell_b.position = pos_b
+		_custom_shell_b.rotation = rot_b
 
 
 func _enter_reload_stage(stage: ReloadStage) -> void:
@@ -414,20 +552,39 @@ func _enter_reload_stage(stage: ReloadStage) -> void:
 			reload_stage_changed.emit(stage, "LOADING")
 		ReloadStage.CLOSING:
 			_play_mech(_sfx_close)
+			_cam_kick_pitch_vel -= deg_to_rad(1.1) * 8.0
+			_gun_kick_pitch_vel += deg_to_rad(2.0) * 8.0
 			reload_stage_changed.emit(stage, "CLOSING")
 
 
 func _on_reload_animation_finished(anim_name: StringName) -> void:
-	if anim_name != &"reload":
+	var expected := _custom_reload_anim_name if (_has_custom_shotgun and _custom_reload_anim_name != &"") else &"reload"
+	if anim_name != expected:
 		return
+	_finish_reload()
+
+
+func _finish_reload() -> void:
 	_reload_stage = ReloadStage.NONE
 	_shells_remaining = max_shells
 	shell_top.visible = true
 	shell_bottom.visible = true
+	_reset_custom_reload_poses()
 	ammo_changed.emit(_shells_remaining)
 	reload_stage_changed.emit(ReloadStage.NONE, "")
 	if _ads_enabled:
 		ads_changed.emit(true)
+
+
+func _reset_custom_reload_poses() -> void:
+	if custom_model_anchor != null:
+		custom_model_anchor.position = Vector3.ZERO
+		custom_model_anchor.rotation = Vector3.ZERO
+	if _custom_barrel_pivot != null:
+		_custom_barrel_pivot.rotation = Vector3.ZERO
+	if _custom_release_pivot != null:
+		_custom_release_pivot.rotation = Vector3.ZERO
+	_set_custom_shells_pose(false, _custom_shell_a_rest, _custom_shell_b_rest, Vector3.ZERO, Vector3.ZERO)
 
 
 ## Fires one shotgun shell with a difficulty-scaled cone raycast, recoil, flash, smoke, and haptics.
@@ -448,10 +605,12 @@ func request_fire() -> bool:
 
 	muzzle_flash.visible = true
 	muzzle_flash.rotation.z = randf_range(0.0, TAU)
-	muzzle_light.light_energy = 4.5
-	_flash_timer = 0.065
+	muzzle_light.light_energy = 5.6
+	_flash_timer = 0.07
 	muzzle_smoke.restart()
 	muzzle_smoke.emitting = true
+	barrel_wisps.emitting = true
+	_wisp_timer = 1.35
 	_audio_shot.pitch_scale = randf_range(0.95, 1.05)
 	_audio_shot.play()
 	if OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]:
@@ -531,8 +690,17 @@ func request_reload() -> bool:
 		return false
 
 	_auto_reload_timer = -1.0
+	_second_insert_sfx_played = false
 	_enter_reload_stage(ReloadStage.OPENING)
-	anim_player.play(&"reload")
+	if _has_custom_shotgun:
+		if _custom_reload_anim_name != &"" and anim_player != null:
+			_procedural_reload_timer = -1.0
+			anim_player.play(_custom_reload_anim_name)
+		else:
+			_procedural_reload_timer = 0.0
+	else:
+		_procedural_reload_timer = -1.0
+		anim_player.play(&"reload")
 	if _ads_enabled:
 		ads_changed.emit(false)
 	return true
@@ -581,3 +749,199 @@ func _play_mech(stream: AudioStreamWAV) -> void:
 	_audio_mech.stream = stream
 	_audio_mech.pitch_scale = randf_range(0.96, 1.04)
 	_audio_mech.play()
+
+
+## Automatically swaps placeholder meshes if `res://assets/models/shotgun.glb` is present.
+func _try_swap_custom_shotgun_glb(custom_path: String = "res://assets/models/shotgun.glb") -> void:
+	if custom_model_anchor == null:
+		return
+	var custom_root := AssetLoaderUtil.instantiate_glb(custom_path)
+	if custom_root == null:
+		return
+
+	for old_child in custom_model_anchor.get_children():
+		old_child.queue_free()
+
+	var norm_pivot := Node3D.new()
+	norm_pivot.name = "NormalizedShotgun"
+	custom_model_anchor.add_child(norm_pivot)
+	norm_pivot.add_child(custom_root)
+
+	# Hide procedural gun and hand meshes while preserving BarrelPivot/MuzzlePoint for VFX.
+	for hide_name in ["StockAndReceiver", "LeftHandRig"]:
+		var n := shotgun_root.get_node_or_null(hide_name)
+		if n != null:
+			n.visible = false
+	for b_child in barrel_pivot.get_children():
+		if b_child.name != "MuzzlePoint":
+			b_child.visible = false
+
+	# Inspect AABB and part centers to orient muzzle forward (-Z) and normalize length to ~0.85m.
+	var box := AssetLoaderUtil.compute_local_aabb(custom_root)
+	if box.size.length_squared() > 0.0001:
+		var yaw_fix := _detect_shotgun_yaw_to_neg_z(custom_root, box)
+		norm_pivot.rotation.y = yaw_fix
+
+		var rot_basis := Basis(Vector3.UP, yaw_fix)
+		var rot_box := _rotate_aabb(box, rot_basis)
+		var max_len := maxf(0.05, maxf(rot_box.size.x, maxf(rot_box.size.y, rot_box.size.z)))
+		var scale_factor := 0.85 / max_len
+		norm_pivot.scale = Vector3.ONE * scale_factor
+
+		# Center horizontally, place front bead cleanly below center dot in ADS without occluding HUD.
+		var offset_x := -rot_box.get_center().x * scale_factor
+		var offset_y := 0.052 - (rot_box.end.y * scale_factor)
+		var offset_z := -0.58 - (rot_box.position.z * scale_factor)
+		norm_pivot.position = Vector3(offset_x, offset_y, offset_z)
+
+		# Position MuzzlePoint at real barrel tip so flash and smoke wisps align accurately.
+		barrel_pivot.position = Vector3.ZERO
+		barrel_pivot.rotation = Vector3.ZERO
+		muzzle_point.position = Vector3(0.0, 0.036, -0.58)
+
+		# Dynamically bind separate barrel/forearm/chambers into CustomBarrelPivot at the breech hinge pin.
+		_setup_custom_shotgun_break_rig(custom_root, norm_pivot, rot_basis, scale_factor)
+
+	var custom_muzzle := custom_root.find_child("MuzzlePoint", true, false) as Marker3D
+	if custom_muzzle != null:
+		muzzle_point.position = shotgun_root.to_local(custom_muzzle.global_position)
+
+	_has_custom_shotgun = true
+	_custom_reload_anim_name = &""
+	var anim_info := AssetLoaderUtil.find_animation(custom_root, PackedStringArray(["reload"]), false)
+	if not anim_info.is_empty():
+		var custom_ap := anim_info["player"] as AnimationPlayer
+		if custom_ap != null:
+			if anim_player != null and anim_player.animation_finished.is_connected(_on_reload_animation_finished):
+				anim_player.animation_finished.disconnect(_on_reload_animation_finished)
+			anim_player = custom_ap
+			_custom_reload_anim_name = anim_info["name"]
+			if not anim_player.animation_finished.is_connected(_on_reload_animation_finished):
+				anim_player.animation_finished.connect(_on_reload_animation_finished)
+
+
+func _setup_custom_shotgun_break_rig(custom_root: Node3D, norm_pivot: Node3D, rot_basis: Basis, scale_factor: float) -> void:
+	_custom_barrel_pivot = null
+	_custom_release_pivot = null
+	_custom_chamber_anchor = null
+	_custom_shell_a = null
+	_custom_shell_b = null
+
+	# Collect top-most movable barrel/forearm/chambers parts and release lever.
+	var barrel_parts: Array[Node3D] = []
+	_collect_top_matching_nodes(custom_root, PackedStringArray(["barrel", "forearm", "forend", "chamber", "rib", "sight"]), barrel_parts)
+	var release_node := _find_first_by_keywords(custom_root, PackedStringArray(["release", "toplever", "lever"])) as Node3D
+
+	var hinge_y := 0.025
+	var hinge_z := -0.145
+	var breech_center_y := 0.044
+	var breech_back_z := -0.095
+	var side_by_side := false
+
+	var chambers_node := _find_first_by_keywords(custom_root, PackedStringArray(["chamber"])) as Node3D
+	var ref_node := chambers_node if chambers_node != null else (barrel_parts[0] if not barrel_parts.is_empty() else null)
+	if ref_node != null:
+		var ref_root_box := AssetLoaderUtil.compute_descendant_aabb_in_ancestor(custom_root, ref_node)
+		var ref_rot_box := _rotate_aabb(ref_root_box, rot_basis)
+		var ref_min := ref_rot_box.position * scale_factor + norm_pivot.position
+		var ref_max := ref_rot_box.end * scale_factor + norm_pivot.position
+		breech_center_y = (ref_min.y + ref_max.y) * 0.5
+		breech_back_z = ref_max.z
+		hinge_z = breech_back_z - 0.048
+		hinge_y = ref_min.y - 0.012
+		side_by_side = (ref_max.x - ref_min.x) > (ref_max.y - ref_min.y) * 1.15
+
+	_custom_barrel_pivot = Node3D.new()
+	_custom_barrel_pivot.name = "CustomBarrelPivot"
+	_custom_barrel_pivot.position = Vector3(0.0, hinge_y, hinge_z)
+	custom_model_anchor.add_child(_custom_barrel_pivot)
+
+	if is_inside_tree() and not barrel_parts.is_empty():
+		for bp in barrel_parts:
+			bp.reparent(_custom_barrel_pivot, true)
+
+	if release_node != null and is_inside_tree():
+		var rel_box := _rotate_aabb(AssetLoaderUtil.compute_descendant_aabb_in_ancestor(custom_root, release_node), rot_basis)
+		var rel_center := rel_box.get_center() * scale_factor + norm_pivot.position
+		_custom_release_pivot = Node3D.new()
+		_custom_release_pivot.name = "CustomReleasePivot"
+		_custom_release_pivot.position = rel_center
+		custom_model_anchor.add_child(_custom_release_pivot)
+		release_node.reparent(_custom_release_pivot, true)
+
+	# Build visible red-and-brass 3D shells attached inside CustomBarrelPivot right at the breech face.
+	_custom_chamber_anchor = Node3D.new()
+	_custom_chamber_anchor.name = "CustomChamberAnchor"
+	var shell_parent: Node3D = _custom_barrel_pivot if (_custom_barrel_pivot != null and not barrel_parts.is_empty()) else custom_model_anchor
+	shell_parent.add_child(_custom_chamber_anchor)
+	_custom_chamber_anchor.scale = Vector3.ONE * 0.84
+	if shell_parent == _custom_barrel_pivot:
+		_custom_chamber_anchor.position = Vector3(0.0, breech_center_y - hinge_y, (breech_back_z - hinge_z) + 0.032)
+	else:
+		_custom_chamber_anchor.position = Vector3(0.0, breech_center_y, breech_back_z + 0.032)
+
+	_custom_shell_a_rest = Vector3(-0.013, 0.0, 0.0) if side_by_side else Vector3(0.0, 0.015, 0.0)
+	_custom_shell_b_rest = Vector3(0.013, 0.0, 0.0) if side_by_side else Vector3(0.0, -0.015, 0.0)
+
+	if shell_top != null:
+		_custom_shell_a = shell_top.duplicate() as Node3D
+		_custom_shell_a.name = "CustomShellA"
+		_custom_chamber_anchor.add_child(_custom_shell_a)
+	if shell_bottom != null:
+		_custom_shell_b = shell_bottom.duplicate() as Node3D
+		_custom_shell_b.name = "CustomShellB"
+		_custom_chamber_anchor.add_child(_custom_shell_b)
+	_set_custom_shells_pose(false, _custom_shell_a_rest, _custom_shell_b_rest, Vector3.ZERO, Vector3.ZERO)
+
+
+func _collect_top_matching_nodes(node: Node, keywords: PackedStringArray, out: Array[Node3D]) -> void:
+	for child in node.get_children():
+		var cname := child.name.to_lower()
+		var matched := false
+		for kw in keywords:
+			if cname.contains(kw):
+				matched = true
+				break
+		if matched and child is Node3D:
+			out.append(child as Node3D)
+		else:
+			_collect_top_matching_nodes(child, keywords, out)
+
+
+func _detect_shotgun_yaw_to_neg_z(root_node: Node3D, box: AABB) -> float:
+	var along_x := box.size.x >= box.size.z
+	var barrel_node := _find_first_by_keywords(root_node, PackedStringArray(["barrel", "muzzle"]))
+	var stock_node := _find_first_by_keywords(root_node, PackedStringArray(["stock", "butt"]))
+	if barrel_node != null and stock_node != null:
+		var b_center := AssetLoaderUtil.compute_descendant_aabb_in_ancestor(root_node, barrel_node).get_center()
+		var s_center := AssetLoaderUtil.compute_descendant_aabb_in_ancestor(root_node, stock_node).get_center()
+		if along_x:
+			return PI * 0.5 if b_center.x >= s_center.x else -PI * 0.5
+		else:
+			return PI if b_center.z > s_center.z else 0.0
+	return PI * 0.5 if along_x else 0.0
+
+
+func _find_first_by_keywords(root_node: Node, keywords: PackedStringArray) -> Node:
+	for kw in keywords:
+		for node in root_node.find_children("*", "Node", true, false):
+			if node.name.to_lower().contains(kw):
+				return node
+	return null
+
+
+func _rotate_aabb(box: AABB, basis: Basis) -> AABB:
+	var corners := [
+		box.position,
+		box.position + Vector3(box.size.x, 0.0, 0.0),
+		box.position + Vector3(0.0, box.size.y, 0.0),
+		box.position + Vector3(0.0, 0.0, box.size.z),
+		box.position + Vector3(box.size.x, box.size.y, 0.0),
+		box.position + Vector3(box.size.x, 0.0, box.size.z),
+		box.position + Vector3(0.0, box.size.y, box.size.z),
+		box.position + box.size,
+	]
+	var out := AABB(basis * corners[0], Vector3.ZERO)
+	for i in range(1, corners.size()):
+		out = out.expand(basis * corners[i])
+	return out

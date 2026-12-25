@@ -8,44 +8,61 @@ signal recenter_pressed()
 signal pause_pressed()
 signal play_pressed()
 signal play_again_pressed()
+signal retry_round_pressed()
 signal resume_pressed()
 signal home_pressed()
+
+const GLASS_FILL := Color(0.039, 0.082, 0.141, 0.78)
+const CYAN_GLOW := Color(0.22, 0.74, 0.97, 1.0)
+const RED_GLOW := Color(1.0, 0.18, 0.18, 1.0)
+const RELOAD_DURATION: float = 1.4
 
 # Gameplay HUD nodes
 @onready var gameplay_hud: Control = $GameplayHUD
 @onready var reticle: Control = $GameplayHUD/Reticle
 @onready var popup_layer: Control = $GameplayHUD/PopupLayer
 
-@onready var score_label: Label = $GameplayHUD/TopLeftPanel/Margin/VBox/ScoreLabel
-@onready var streak_label: Label = $GameplayHUD/TopLeftPanel/Margin/VBox/StreakLabel
-@onready var accuracy_label: Label = $GameplayHUD/TopLeftPanel/Margin/VBox/AccuracyLabel
+@onready var top_left_glass: Control = $GameplayHUD/TopLeftPanel/GlassDraw
+@onready var trophy_icon: Control = $GameplayHUD/TopLeftPanel/TrophyIcon
+@onready var score_label: Label = $GameplayHUD/TopLeftPanel/ScoreLabel
+@onready var streak_label: Label = $GameplayHUD/TopLeftPanel/StreakLabel
+@onready var accuracy_label: Label = $GameplayHUD/TopLeftPanel/AccuracyLabel
 
-@onready var round_title_label: Label = $GameplayHUD/TopCenterPanel/Margin/VBox/RoundTitleLabel
-@onready var duck_tracker_row: HBoxContainer = $GameplayHUD/TopCenterPanel/Margin/VBox/DuckTrackerRow
+@onready var top_center_glass: Control = $GameplayHUD/TopCenterPanel/GlassDraw
+@onready var round_title_label: Label = $GameplayHUD/TopCenterPanel/VBox/RoundTitleLabel
+@onready var duck_tracker_row: HBoxContainer = $GameplayHUD/TopCenterPanel/VBox/DuckTrackerRow
 
 @onready var recenter_button: Button = $GameplayHUD/TopRightBar/RecenterButton
+@onready var recenter_visual: Control = $GameplayHUD/TopRightBar/RecenterButton/Visual
 @onready var pause_button: Button = $GameplayHUD/TopRightBar/PauseButton
-@onready var ads_button: Button = $GameplayHUD/BottomLeftControls/AdsButton
-@onready var reload_button: Button = $GameplayHUD/BottomRightControls/ReloadRow/ReloadButton
-@onready var fire_button: Button = $GameplayHUD/BottomRightControls/FireButton
+@onready var pause_visual: Control = $GameplayHUD/TopRightBar/PauseButton/Visual
 
-@onready var shell_1_fill: ColorRect = $GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell1/Hull
-@onready var shell_2_fill: ColorRect = $GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell2/Hull
-@onready var ammo_status_label: Label = $GameplayHUD/AmmoPanel/Margin/VBox/AmmoStatusLabel
-@onready var reload_bar: ProgressBar = $GameplayHUD/AmmoPanel/Margin/VBox/ReloadBar
+@onready var ads_button: Button = $GameplayHUD/BottomLeftControls/AdsButton
+@onready var ads_visual: Control = $GameplayHUD/BottomLeftControls/AdsButton/Visual
+
+@onready var ammo_glass: Control = $GameplayHUD/AmmoPanel/GlassDraw
+@onready var shells_canvas: Control = $GameplayHUD/AmmoPanel/ShellsCanvas
+@onready var ammo_status_label: Label = $GameplayHUD/AmmoPanel/AmmoStatusLabel
+@onready var reload_bar: ProgressBar = $GameplayHUD/AmmoPanel/ReloadBar
+@onready var reload_button: Button = $GameplayHUD/AmmoPanel/ReloadButton
+
+@onready var fire_button: Button = $GameplayHUD/BottomRightControls/FireButton
+@onready var fire_visual: Control = $GameplayHUD/BottomRightControls/FireButton/Visual
 
 @onready var round_banner: PanelContainer = $GameplayHUD/RoundBanner
 @onready var round_banner_title: Label = $GameplayHUD/RoundBanner/Margin/VBox/BannerTitle
 @onready var round_banner_sub: Label = $GameplayHUD/RoundBanner/Margin/VBox/BannerSubtitle
 
 @onready var summary_panel: PanelContainer = $GameplayHUD/SummaryPanel
+@onready var summary_title: Label = $GameplayHUD/SummaryPanel/Margin/VBox/SummaryTitle
 @onready var summary_stats_label: Label = $GameplayHUD/SummaryPanel/Margin/VBox/StatsLabel
+@onready var retry_round_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/RetryRoundButton
 @onready var play_again_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/PlayAgainButton
 @onready var summary_home_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/SummaryHomeButton
-@onready var desktop_hint_label: Label = $GameplayHUD/DesktopHintLabel
 
 # Home Screen nodes
 @onready var home_overlay: Control = $HomeOverlay
+@onready var desktop_hint_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/DesktopHintLabel
 @onready var home_best_score_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/BestScoreLabel
 @onready var easy_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/EasyButton
 @onready var normal_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/NormalButton
@@ -72,6 +89,10 @@ signal home_pressed()
 @onready var settings_home_button: Button = $SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow/SettingsHomeButton
 
 var _ads_blend: float = 0.0
+var _ads_active: bool = false
+var _shells_count: int = 2
+var _pulse_time: float = 0.0
+var _fire_press_flash: float = 0.0
 var _recoil_bloom: float = 0.0
 var _hitmarker_timer: float = 0.0
 var _banner_timer: float = 0.0
@@ -85,20 +106,34 @@ var _reticle_ads_radius: float = 26.0
 var _is_hard_precision: bool = false
 var _settings_opened_from_pause: bool = false
 var _syncing_ui: bool = false
-
-const RELOAD_DURATION: float = 1.4
+var _round_header_prefix: String = "R1 • DAWN • FAJAR"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
 	reticle.draw.connect(_on_reticle_draw)
+	top_left_glass.draw.connect(_on_draw_top_left_glass)
+	trophy_icon.draw.connect(_on_draw_trophy_icon)
+	top_center_glass.draw.connect(_on_draw_top_center_glass)
+	recenter_visual.draw.connect(_on_draw_recenter_btn)
+	pause_visual.draw.connect(_on_draw_pause_btn)
+	ads_visual.draw.connect(_on_draw_ads_btn)
+	ammo_glass.draw.connect(_on_draw_ammo_glass)
+	shells_canvas.draw.connect(_on_draw_shells_icons)
+	fire_visual.draw.connect(_on_draw_fire_btn)
 
 	# In-game touch controls
-	fire_button.button_down.connect(func() -> void: fire_pressed.emit())
+	fire_button.button_down.connect(func() -> void:
+		_fire_press_flash = 1.0
+		fire_visual.queue_redraw()
+		fire_pressed.emit()
+	)
 	ads_button.button_down.connect(func() -> void: ads_toggled.emit())
 	reload_button.button_down.connect(func() -> void: reload_pressed.emit())
 	recenter_button.button_down.connect(func() -> void: recenter_pressed.emit())
 	pause_button.pressed.connect(func() -> void: pause_pressed.emit())
+	retry_round_button.pressed.connect(func() -> void: retry_round_pressed.emit())
 	play_again_button.pressed.connect(func() -> void: play_again_pressed.emit())
 	summary_home_button.pressed.connect(func() -> void: home_pressed.emit())
 
@@ -160,16 +195,24 @@ func _process(delta: float) -> void:
 		return
 
 	var dt := minf(delta, 0.05)
+	_pulse_time += dt
 
-	var need_redraw := false
+	var need_reticle_redraw := false
 	if _recoil_bloom > 0.001:
 		_recoil_bloom = lerpf(_recoil_bloom, 0.0, minf(1.0, dt * 11.0))
-		need_redraw = true
+		need_reticle_redraw = true
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer = maxf(0.0, _hitmarker_timer - dt)
-		need_redraw = true
-	if need_redraw:
+		need_reticle_redraw = true
+	if need_reticle_redraw:
 		reticle.queue_redraw()
+
+	if _fire_press_flash > 0.001:
+		_fire_press_flash = maxf(0.0, _fire_press_flash - dt * 5.0)
+		fire_visual.queue_redraw()
+
+	if (_shells_count < 2 and not _is_reloading) or _is_reloading:
+		ammo_glass.queue_redraw()
 
 	if _is_reloading:
 		_reload_elapsed = minf(RELOAD_DURATION, _reload_elapsed + dt)
@@ -202,18 +245,14 @@ func show_gameplay_hud() -> void:
 	refresh_difficulty_ui()
 
 
-func _get_game_config() -> GameConfigManager:
-	return get_node_or_null("/root/GameConfig") as GameConfigManager
-
-
 func show_pause_menu(current_score: int) -> void:
 	var mode_name := "NORMAL"
 	var cfg := _get_game_config()
 	if cfg != null:
 		mode_name = str(cfg.get_difficulty_config()["name"])
-	pause_info_label.text = "MODE: %s   •   SCORE: %06d" % [mode_name, current_score]
-	settings_overlay.visible = false
+	pause_info_label.text = "MODE: %s  •  SCORE: %06d" % [mode_name, current_score]
 	pause_overlay.visible = true
+	settings_overlay.visible = false
 
 
 func hide_pause_and_settings() -> void:
@@ -224,13 +263,11 @@ func hide_pause_and_settings() -> void:
 func open_settings(from_pause: bool) -> void:
 	_settings_opened_from_pause = from_pause
 	refresh_settings_ui()
-	settings_resume_button.visible = from_pause
-	settings_home_button.visible = from_pause
-	settings_back_button.text = "BACK" if from_pause else "DONE"
-
 	home_overlay.visible = false
 	pause_overlay.visible = false
 	settings_overlay.visible = true
+	settings_resume_button.visible = from_pause
+	settings_home_button.visible = from_pause
 
 
 func _on_settings_back() -> void:
@@ -239,6 +276,10 @@ func _on_settings_back() -> void:
 		pause_overlay.visible = true
 	else:
 		home_overlay.visible = true
+
+
+func _get_game_config() -> GameConfigManager:
+	return get_node_or_null("/root/GameConfig") as GameConfigManager
 
 
 func _select_difficulty(mode: int) -> void:
@@ -252,6 +293,7 @@ func refresh_difficulty_ui() -> void:
 	var game_cfg := _get_game_config()
 	if game_cfg == null:
 		return
+
 	var mode: int = game_cfg.current_difficulty
 	var cfg: Dictionary = game_cfg.get_difficulty_config(mode)
 	var best: int = game_cfg.get_best_score(mode)
@@ -270,7 +312,25 @@ func refresh_difficulty_ui() -> void:
 
 
 func _style_mode_button(btn: Button, selected: bool) -> void:
-	btn.modulate = Color(1.0, 0.86, 0.34, 1.0) if selected else Color(0.84, 0.90, 0.96, 0.72)
+	if selected:
+		var sel := StyleBoxFlat.new()
+		sel.bg_color = Color(0.08, 0.22, 0.38, 0.96)
+		sel.border_width_left = 2
+		sel.border_width_top = 2
+		sel.border_width_right = 2
+		sel.border_width_bottom = 2
+		sel.border_color = CYAN_GLOW
+		sel.corner_radius_top_left = 12
+		sel.corner_radius_top_right = 12
+		sel.corner_radius_bottom_right = 12
+		sel.corner_radius_bottom_left = 12
+		sel.shadow_color = Color(0.22, 0.74, 0.97, 0.4)
+		sel.shadow_size = 10
+		btn.add_theme_stylebox_override(&"normal", sel)
+		btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	else:
+		btn.remove_theme_stylebox_override(&"normal")
+		btn.modulate = Color(0.84, 0.90, 0.96, 0.72)
 
 
 func refresh_settings_ui() -> void:
@@ -314,24 +374,30 @@ func set_ads_blend(blend: float) -> void:
 
 
 func set_ads_state(active: bool) -> void:
-	ads_button.text = "SCOPE\nON" if active else "SCOPE\nADS"
-	ads_button.modulate = Color(1.0, 0.86, 0.35, 1.0) if active else Color(0.92, 0.96, 1.0, 0.9)
+	_ads_active = active
+	var label := ads_visual.get_node_or_null("Label") as Label
+	if label != null:
+		label.modulate = Color(0.42, 0.90, 1.0, 1.0) if active else Color(0.96, 0.99, 1.0, 1.0)
+	ads_visual.queue_redraw()
 
 
 func trigger_shot_feedback(hits_count: int) -> void:
 	_recoil_bloom = 1.0
+	_fire_press_flash = 1.0
 	if hits_count > 0:
 		_hitmarker_timer = 0.24
 	reticle.queue_redraw()
+	fire_visual.queue_redraw()
 
 
 func set_ammo(shells: int) -> void:
-	shell_1_fill.color = Color(0.86, 0.14, 0.12, 1.0) if shells >= 1 else Color(0.22, 0.22, 0.25, 0.65)
-	shell_2_fill.color = Color(0.86, 0.14, 0.12, 1.0) if shells >= 2 else Color(0.22, 0.22, 0.25, 0.65)
+	_shells_count = clampi(shells, 0, 2)
+	shells_canvas.queue_redraw()
+	ammo_glass.queue_redraw()
 	if not _is_reloading:
-		ammo_status_label.text = "%d / 2 SHELLS" % shells
-		reload_button.disabled = shells >= 2
-		reload_button.modulate = Color(1.0, 1.0, 1.0, 0.45) if shells >= 2 else Color(1.0, 0.84, 0.36, 1.0)
+		ammo_status_label.text = "%d / 2 SHELLS" % _shells_count
+		ammo_status_label.modulate = Color(1.0, 0.86, 0.38, 1.0) if _shells_count < 2 else Color(0.97, 0.99, 1.0, 1.0)
+		reload_button.disabled = _shells_count >= 2
 
 
 func set_reload_stage(stage: int, stage_name: String) -> void:
@@ -340,34 +406,32 @@ func set_reload_stage(stage: int, stage_name: String) -> void:
 	if _is_reloading:
 		if stage == 1:
 			_reload_elapsed = 0.0
-		ammo_status_label.text = "RELOAD: %s" % stage_name
-		reload_button.text = stage_name
+		ammo_status_label.text = "RELOADING: %s" % stage_name
+		ammo_status_label.modulate = Color(0.42, 0.90, 1.0, 1.0)
 		reload_button.disabled = true
 	else:
-		reload_button.text = "RELOAD"
 		reload_bar.value = 0.0
+		set_ammo(_shells_count)
+	ammo_glass.queue_redraw()
 
 
 func update_score(score: int, streak: int, hits: int, shots: int) -> void:
 	score_label.text = "SCORE  %06d" % score
 	if streak >= 2:
-		streak_label.text = "STREAK  x%d" % streak
-		streak_label.modulate = Color(1.0, 0.82, 0.28, 1.0)
+		streak_label.text = "STREAK ×%d" % streak
+		streak_label.modulate = Color(1.0, 0.84, 0.32, 1.0)
 	else:
-		streak_label.text = "STREAK  x%d" % streak
-		streak_label.modulate = Color(0.82, 0.90, 0.95, 0.88)
+		streak_label.text = "STREAK ×%d" % streak
+		streak_label.modulate = Color(0.90, 0.96, 1.0, 0.92)
 
 	var acc := int(roundf((float(hits) / float(maxi(1, shots))) * 100.0)) if shots > 0 else 0
-	accuracy_label.text = "HITS %d  •  ACC %d%%" % [hits, acc]
+	accuracy_label.text = "HITS: %d - ACC: %d%%" % [hits, acc]
 
 
-## Builds or resets the classic round duck-tracker icons (0=pending, 1=hit, -1=missed).
-func setup_round_tracker(round_num: int, round_name: String, duck_statuses: Array[int]) -> void:
-	var mode_tag := "NORMAL"
-	var game_cfg := _get_game_config()
-	if game_cfg != null:
-		mode_tag = str(game_cfg.get_difficulty_config()["name"])
-	round_title_label.text = "R%d • %s [%s]" % [round_num, round_name.to_upper(), mode_tag]
+## Builds or resets the round duck-tracker target pips (0=pending, 1=hit, -1=missed) and hit quota display.
+func setup_round_tracker(round_num: int, round_name: String, duck_statuses: Array[int], hits: int = 0, quota: int = 6) -> void:
+	_round_header_prefix = "R%d • %s" % [round_num, round_name.to_upper()]
+	update_round_quota(hits, quota)
 
 	for child in duck_tracker_row.get_children():
 		child.queue_free()
@@ -380,12 +444,26 @@ func setup_round_tracker(round_num: int, round_name: String, duck_statuses: Arra
 		var style := StyleBoxFlat.new()
 		style.corner_radius_top_left = 4
 		style.corner_radius_top_right = 4
-		style.corner_radius_bottom_left = 4
 		style.corner_radius_bottom_right = 4
+		style.corner_radius_bottom_left = 4
+		style.border_width_left = 1
+		style.border_width_top = 1
+		style.border_width_right = 1
+		style.border_width_bottom = 1
 		badge.add_theme_stylebox_override(&"panel", style)
 		duck_tracker_row.add_child(badge)
 		_duck_badges.append(badge)
 		_apply_badge_color(badge, status)
+
+
+func update_round_quota(hits: int, quota: int) -> void:
+	var left := maxi(0, quota - hits)
+	if left <= 0:
+		round_title_label.text = "%s • PASS (%d/%d)" % [_round_header_prefix, hits, quota]
+		round_title_label.add_theme_color_override(&"font_color", Color(0.45, 0.96, 0.68, 1.0))
+	else:
+		round_title_label.text = "%s • NEED %d (%d/%d)" % [_round_header_prefix, left, hits, quota]
+		round_title_label.add_theme_color_override(&"font_color", Color(0.95, 0.98, 1.0, 1.0))
 
 
 func update_duck_status(index: int, status: int) -> void:
@@ -399,11 +477,18 @@ func _apply_badge_color(badge: Panel, status: int) -> void:
 	if style == null:
 		return
 	if status > 0:
-		style.bg_color = Color(0.98, 0.78, 0.22, 1.0)
+		style.bg_color = Color(0.98, 0.16, 0.16, 1.0)
+		style.border_color = Color(1.0, 0.45, 0.42, 0.95)
+		style.shadow_color = Color(1.0, 0.16, 0.16, 0.65)
+		style.shadow_size = 5
 	elif status < 0:
-		style.bg_color = Color(0.75, 0.22, 0.22, 0.65)
+		style.bg_color = Color(0.28, 0.12, 0.16, 0.55)
+		style.border_color = Color(0.65, 0.25, 0.28, 0.45)
+		style.shadow_size = 0
 	else:
-		style.bg_color = Color(0.72, 0.78, 0.85, 0.28)
+		style.bg_color = Color(0.42, 0.48, 0.56, 0.42)
+		style.border_color = Color(0.68, 0.78, 0.88, 0.28)
+		style.shadow_size = 0
 
 
 func show_round_banner(title: String, subtitle: String, duration: float = 2.4) -> void:
@@ -412,6 +497,21 @@ func show_round_banner(title: String, subtitle: String, duration: float = 2.4) -
 	round_banner.visible = true
 	summary_panel.visible = false
 	_banner_timer = duration
+
+
+func show_round_failed(round_num: int, hits: int, quota: int, current_score: int) -> void:
+	summary_title.text = "ROUND FAILED"
+	summary_title.add_theme_color_override(&"font_color", Color(1.0, 0.30, 0.28, 1.0))
+	summary_stats_label.text = (
+		"ROUND %d TARGET NOT MET\n" % round_num
+		+ "HITS: %d / %d REQUIRED\n" % [hits, quota]
+		+ "CURRENT SCORE: %06d" % current_score
+	)
+	retry_round_button.visible = true
+	play_again_button.visible = false
+	summary_home_button.visible = true
+	summary_panel.visible = true
+	round_banner.visible = false
 
 
 func show_game_summary(
@@ -423,14 +523,19 @@ func show_game_summary(
 	best_streak: int,
 	shots: int
 ) -> void:
+	summary_title.text = "HUNT COMPLETE"
+	summary_title.add_theme_color_override(&"font_color", Color(0.38, 0.85, 1.0, 1.0))
 	var acc := int(roundf((float(total_hits) / float(maxi(1, shots))) * 100.0)) if shots > 0 else 0
 	var best_line := "NEW BEST RECORD! (%06d)" % best_score if is_new_best else "BEST SCORE: %06d" % best_score
 	summary_stats_label.text = (
 		"FINAL SCORE: %06d\n" % final_score
 		+ "%s\n" % best_line
 		+ "DUCKS BAGGED: %d / %d\n" % [total_hits, total_ducks]
-		+ "ACCURACY: %d%%   •   BEST STREAK: x%d" % [acc, best_streak]
+		+ "ACCURACY: %d%%   •   BEST STREAK: ×%d" % [acc, best_streak]
 	)
+	retry_round_button.visible = false
+	play_again_button.visible = true
+	summary_home_button.visible = true
 	summary_panel.visible = true
 	round_banner.visible = false
 
@@ -494,30 +599,252 @@ func _update_floating_popups(delta: float) -> void:
 		label.modulate.a = 1.0 if t < 0.55 else lerpf(1.0, 0.0, (t - 0.55) / 0.45)
 
 
+# ==============================================================================
+# Custom Vector Neon-Glass HUD & Icon Drawing
+# ==============================================================================
+
+func _draw_glowing_closed_poly(ctrl: Control, pts: PackedVector2Array, fill_col: Color, border_col: Color, border_w: float = 2.0) -> void:
+	ctrl.draw_colored_polygon(pts, fill_col)
+	var closed := PackedVector2Array()
+	closed.append_array(pts)
+	closed.append(pts[0])
+	ctrl.draw_polyline(closed, Color(border_col.r, border_col.g, border_col.b, 0.22), border_w + 5.0, true)
+	ctrl.draw_polyline(closed, Color(border_col.r, border_col.g, border_col.b, 0.48), border_w + 2.2, true)
+	ctrl.draw_polyline(closed, border_col, border_w, true)
+
+
+func _draw_pill_glass(ctrl: Control, s: Vector2, fill_col: Color, border_col: Color, border_w: float = 2.0) -> void:
+	var h := s.y
+	var r := minf(h * 0.48, s.x * 0.35)
+	var pts := PackedVector2Array()
+	var segs := 10
+	for i in range(segs + 1):
+		var a := PI * 0.5 + (PI * float(i) / float(segs))
+		pts.append(Vector2(r + cos(a) * (r - 2.0), h * 0.5 + sin(a) * (r - 2.0)))
+	for i in range(segs + 1):
+		var a := -PI * 0.5 + (PI * float(i) / float(segs))
+		pts.append(Vector2(s.x - r + cos(a) * (r - 2.0), h * 0.5 + sin(a) * (r - 2.0)))
+	_draw_glowing_closed_poly(ctrl, pts, fill_col, border_col, border_w)
+
+
+func _on_draw_top_left_glass() -> void:
+	var s := top_left_glass.size
+	var cut := 14.0
+	var pts := PackedVector2Array([
+		Vector2(cut, 2.0),
+		Vector2(s.x - cut, 2.0),
+		Vector2(s.x - 2.0, cut),
+		Vector2(s.x - 2.0, s.y - cut * 1.4),
+		Vector2(s.x - cut * 1.6, s.y - 2.0),
+		Vector2(cut, s.y - 2.0),
+		Vector2(2.0, s.y - cut),
+		Vector2(2.0, cut),
+	])
+	_draw_glowing_closed_poly(top_left_glass, pts, GLASS_FILL, CYAN_GLOW, 2.0)
+
+
+func _on_draw_trophy_icon() -> void:
+	var c := trophy_icon.size * 0.5
+	var outer := Color(0.22, 0.76, 1.0, 0.45)
+	var main := Color(0.45, 0.88, 1.0, 1.0)
+	var bright := Color(0.88, 0.98, 1.0, 1.0)
+
+	# Cup body
+	var cup := PackedVector2Array([
+		c + Vector2(-12.0, -15.0),
+		c + Vector2(12.0, -15.0),
+		c + Vector2(9.5, 2.0),
+		c + Vector2(0.0, 6.0),
+		c + Vector2(-9.5, 2.0),
+	])
+	trophy_icon.draw_colored_polygon(cup, main)
+	trophy_icon.draw_polyline(PackedVector2Array([c + Vector2(-8.0, -12.0), c + Vector2(8.0, -12.0)]), bright, 2.0, true)
+
+	# Handles
+	trophy_icon.draw_arc(c + Vector2(-12.0, -8.0), 6.0, PI * 0.5, PI * 1.5, 10, main, 2.4, true)
+	trophy_icon.draw_arc(c + Vector2(12.0, -8.0), 6.0, -PI * 0.5, PI * 0.5, 10, main, 2.4, true)
+
+	# Stem & pedestal
+	trophy_icon.draw_line(c + Vector2(0.0, 5.0), c + Vector2(0.0, 13.0), bright, 3.6, true)
+	trophy_icon.draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-8.5, 13.0),
+		c + Vector2(8.5, 13.0),
+		c + Vector2(11.0, 18.0),
+		c + Vector2(-11.0, 18.0),
+	]), bright)
+	trophy_icon.draw_circle(c + Vector2(0.0, -4.0), 17.0, Color(outer.r, outer.g, outer.b, 0.14))
+
+
+func _on_draw_top_center_glass() -> void:
+	_draw_pill_glass(top_center_glass, top_center_glass.size, GLASS_FILL, CYAN_GLOW, 2.0)
+
+
+func _on_draw_recenter_btn() -> void:
+	var s := recenter_visual.size
+	_draw_pill_glass(recenter_visual, s, GLASS_FILL, CYAN_GLOW, 2.0)
+	var c := Vector2(26.0, s.y * 0.5)
+	var col := Color(0.95, 0.99, 1.0, 1.0)
+	recenter_visual.draw_arc(c, 10.0, 0.0, TAU, 24, col, 2.2, true)
+	recenter_visual.draw_line(c + Vector2(-14.0, 0.0), c + Vector2(-5.0, 0.0), col, 2.0, true)
+	recenter_visual.draw_line(c + Vector2(5.0, 0.0), c + Vector2(14.0, 0.0), col, 2.0, true)
+	recenter_visual.draw_line(c + Vector2(0.0, -14.0), c + Vector2(0.0, -5.0), col, 2.0, true)
+	recenter_visual.draw_line(c + Vector2(0.0, 5.0), c + Vector2(0.0, 14.0), col, 2.0, true)
+	recenter_visual.draw_circle(c, 2.4, Color(0.45, 0.88, 1.0, 1.0))
+
+
+func _on_draw_pause_btn() -> void:
+	var s := pause_visual.size
+	_draw_pill_glass(pause_visual, s, GLASS_FILL, CYAN_GLOW, 2.0)
+	var c := Vector2(26.0, s.y * 0.5)
+	pause_visual.draw_circle(c, 12.0, CYAN_GLOW)
+	pause_visual.draw_line(c + Vector2(-3.2, -5.5), c + Vector2(-3.2, 5.5), Color(0.98, 0.99, 1.0, 1.0), 3.0, true)
+	pause_visual.draw_line(c + Vector2(3.2, -5.5), c + Vector2(3.2, 5.5), Color(0.98, 0.99, 1.0, 1.0), 3.0, true)
+
+
+func _on_draw_ads_btn() -> void:
+	var s := ads_visual.size
+	var c := s * 0.5
+	var radius := minf(s.x, s.y) * 0.45
+	var fill := Color(0.05, 0.22, 0.42, 0.88) if _ads_active else Color(0.04, 0.14, 0.28, 0.80)
+	var ring := Color(0.48, 0.92, 1.0, 1.0) if _ads_active else CYAN_GLOW
+
+	ads_visual.draw_circle(c, radius, fill)
+	ads_visual.draw_arc(c, radius + 3.0, 0.0, TAU, 48, Color(ring.r, ring.g, ring.b, 0.26), 6.0, true)
+	ads_visual.draw_arc(c, radius, 0.0, TAU, 48, ring, 3.0, true)
+
+	# Crosshair emblem above AIM text
+	var ic := c + Vector2(0.0, -11.0)
+	var icon_col := Color(0.98, 0.99, 1.0, 1.0)
+	ads_visual.draw_arc(ic, 15.0, 0.0, TAU, 32, icon_col, 2.5, true)
+	ads_visual.draw_line(ic + Vector2(-21.0, 0.0), ic + Vector2(-8.0, 0.0), icon_col, 2.4, true)
+	ads_visual.draw_line(ic + Vector2(8.0, 0.0), ic + Vector2(21.0, 0.0), icon_col, 2.4, true)
+	ads_visual.draw_line(ic + Vector2(0.0, -21.0), ic + Vector2(0.0, -8.0), icon_col, 2.4, true)
+	ads_visual.draw_line(ic + Vector2(0.0, 8.0), ic + Vector2(0.0, 21.0), icon_col, 2.4, true)
+	ads_visual.draw_circle(ic, 3.0, ring)
+
+
+func _on_draw_fire_btn() -> void:
+	var s := fire_visual.size
+	var c := s * 0.5
+	var radius := minf(s.x, s.y) * 0.45
+	var fill := Color(0.48, 0.05, 0.06, 0.92).lerp(Color(0.75, 0.14, 0.12, 0.96), _fire_press_flash)
+	var ring := RED_GLOW.lerp(Color(1.0, 0.65, 0.5, 1.0), _fire_press_flash)
+
+	fire_visual.draw_circle(c, radius, fill)
+	fire_visual.draw_arc(c, radius + 3.5, 0.0, TAU, 48, Color(ring.r, ring.g, ring.b, 0.30), 6.5, true)
+	fire_visual.draw_arc(c, radius, 0.0, TAU, 48, ring, 3.2, true)
+
+	# Crisp diagonal bullet vector icon above FIRE text
+	var ic := c + Vector2(0.0, -11.0)
+	var fwd := Vector2(0.707, -0.707)
+	var right := Vector2(0.707, 0.707)
+	var bullet := PackedVector2Array([
+		ic + fwd * 17.0,
+		ic + fwd * 4.0 + right * 6.0,
+		ic - fwd * 12.0 + right * 6.0,
+		ic - fwd * 12.0 - right * 6.0,
+		ic + fwd * 4.0 - right * 6.0,
+	])
+	fire_visual.draw_colored_polygon(bullet, Color(0.99, 0.99, 1.0, 1.0))
+	var rim_a := ic - fwd * 15.0 + right * 6.5
+	var rim_b := ic - fwd * 15.0 - right * 6.5
+	fire_visual.draw_line(rim_a, rim_b, Color(0.99, 0.99, 1.0, 1.0), 3.2, true)
+
+
+func _on_draw_ammo_glass() -> void:
+	var s := ammo_glass.size
+	var cut := 18.0
+	var pts := PackedVector2Array([
+		Vector2(cut, 2.0),
+		Vector2(s.x - cut, 2.0),
+		Vector2(s.x - 2.0, s.y - cut),
+		Vector2(s.x - cut, s.y - 2.0),
+		Vector2(cut, s.y - 2.0),
+		Vector2(2.0, s.y - cut),
+	])
+	var border_col := CYAN_GLOW
+	if _shells_count < 2 and not _is_reloading:
+		var pulse := 0.5 + 0.5 * sin(_pulse_time * 6.5)
+		border_col = CYAN_GLOW.lerp(Color(1.0, 0.78, 0.25, 1.0), pulse * 0.85)
+	_draw_glowing_closed_poly(ammo_glass, pts, GLASS_FILL, border_col, 2.0)
+
+
+func _on_draw_shells_icons() -> void:
+	var s := shells_canvas.size
+	var cx := s.x * 0.5
+	_draw_single_shell_vector(shells_canvas, Vector2(cx - 18.0, s.y * 0.5 + 1.0), _shells_count >= 1)
+	_draw_single_shell_vector(shells_canvas, Vector2(cx + 18.0, s.y * 0.5 + 1.0), _shells_count >= 2)
+
+
+func _draw_single_shell_vector(ctrl: Control, center: Vector2, loaded: bool) -> void:
+	var w := 18.0
+	var hw := w * 0.5
+	if loaded:
+		# Crimson body
+		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), Color(0.90, 0.14, 0.12, 1.0))
+		# Specular shine stripe on hull
+		ctrl.draw_rect(Rect2(center.x - hw + 3.0, center.y - 20.0, 3.5, 27.0), Color(1.0, 0.45, 0.40, 0.75))
+		# Dark top crimp band
+		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 4.0), Color(0.68, 0.08, 0.07, 1.0))
+		# Brass head
+		ctrl.draw_rect(Rect2(center.x - hw - 1.0, center.y + 9.0, w + 2.0, 11.0), Color(0.92, 0.73, 0.28, 1.0))
+		ctrl.draw_rect(Rect2(center.x - hw + 2.0, center.y + 10.0, 3.5, 9.0), Color(1.0, 0.90, 0.58, 0.8))
+		# Rim
+		ctrl.draw_rect(Rect2(center.x - hw - 2.0, center.y + 20.0, w + 4.0, 3.5), Color(0.82, 0.62, 0.20, 1.0))
+	else:
+		var empty_hull := Color(0.28, 0.34, 0.42, 0.42)
+		var empty_rim := Color(0.45, 0.54, 0.64, 0.45)
+		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_hull)
+		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_rim, false, 1.5)
+		ctrl.draw_rect(Rect2(center.x - hw - 1.0, center.y + 9.0, w + 2.0, 12.0), Color(0.32, 0.36, 0.42, 0.45))
+
+
 func _on_reticle_draw() -> void:
 	var center := reticle.size * 0.5
-	var base_radius := lerpf(_reticle_hip_radius, _reticle_ads_radius, _ads_blend) + (_recoil_bloom * 16.0)
-	var ring_color := Color(1.0, 0.86, 0.36, 0.9) if _ads_blend > 0.5 else Color(0.95, 0.98, 1.0, 0.8)
-	var line_width := lerpf(2.0, 2.4, _ads_blend)
+	var base_radius := lerpf(_reticle_hip_radius, _reticle_ads_radius, _ads_blend) + (_recoil_bloom * 15.0)
+	var ring_col := Color(0.98, 0.99, 1.0, 0.98) if _ads_blend < 0.5 else Color(0.58, 0.95, 1.0, 1.0)
+	var outline_col := Color(0.02, 0.04, 0.08, 0.88)
+	var glow_col := Color(0.22, 0.74, 0.97, 0.34)
+	var line_w := lerpf(2.5, 2.8, _ads_blend)
 
-	reticle.draw_arc(center, base_radius, 0.0, TAU, 48, ring_color, line_width, true)
-	var tick_inner := base_radius * (0.42 if _is_hard_precision else 0.55)
-	var tick_outer := base_radius + (12.0 if _is_hard_precision else 10.0)
-	reticle.draw_line(center + Vector2(-tick_outer, 0.0), center + Vector2(-tick_inner, 0.0), ring_color, line_width, true)
-	reticle.draw_line(center + Vector2(tick_inner, 0.0), center + Vector2(tick_outer, 0.0), ring_color, line_width, true)
-	reticle.draw_line(center + Vector2(0.0, -tick_outer), center + Vector2(0.0, -tick_inner), ring_color, line_width, true)
-	reticle.draw_line(center + Vector2(0.0, tick_inner), center + Vector2(0.0, tick_outer), ring_color, line_width, true)
+	# 4 segmented circle arcs with crisp 1.5px dark outer outline for bright-sky readability
+	var gap := 0.24
+	for q in range(4):
+		var a0 := float(q) * (PI * 0.5) + gap
+		var a1 := float(q + 1) * (PI * 0.5) - gap
+		reticle.draw_arc(center, base_radius, a0, a1, 14, outline_col, line_w + 3.2, true)
+		reticle.draw_arc(center, base_radius, a0, a1, 14, glow_col, line_w + 1.8, true)
+		reticle.draw_arc(center, base_radius, a0, a1, 14, ring_col, line_w, true)
 
-	var dot_radius := 3.6 if _is_hard_precision else 3.0
-	var dot_col := Color(1.0, 0.32, 0.12, 0.98) if (_ads_blend > 0.5 or _is_hard_precision) else Color(1.0, 0.95, 0.75, 0.92)
-	reticle.draw_circle(center, dot_radius, dot_col)
+	# 4 cardinal tick marks with dark outer contrast stroke
+	var tick_in := base_radius * (0.38 if _is_hard_precision else 0.52)
+	var tick_out := base_radius + (11.0 if _is_hard_precision else 9.0)
+	var tick_dirs: Array[Vector2] = [
+		Vector2(-1.0, 0.0),
+		Vector2(1.0, 0.0),
+		Vector2(0.0, -1.0),
+		Vector2(0.0, 1.0),
+	]
+	for t_dir in tick_dirs:
+		var p0 := center + t_dir * tick_in
+		var p1 := center + t_dir * tick_out
+		reticle.draw_line(p0, p1, outline_col, line_w + 3.2, true)
+		reticle.draw_line(p0, p1, glow_col, line_w + 1.6, true)
+		reticle.draw_line(p0, p1, ring_col, line_w, true)
+
+	# Crisp center aim dot with dark contrast ring
+	var dot_r := 3.6 if _is_hard_precision else 3.2
+	reticle.draw_circle(center, dot_r + 1.8, outline_col)
+	var dot_col := Color(1.0, 0.30, 0.16, 1.0) if (_ads_blend > 0.5 or _is_hard_precision) else Color(0.98, 0.99, 1.0, 0.98)
+	reticle.draw_circle(center, dot_r, dot_col)
 
 	if _hitmarker_timer > 0.0:
-		var hm_alpha := clampf(_hitmarker_timer / 0.24, 0.0, 1.0)
-		var hm_col := Color(1.0, 0.36, 0.16, hm_alpha)
+		var hm_a := clampf(_hitmarker_timer / 0.24, 0.0, 1.0)
+		var hm_outline := Color(0.02, 0.04, 0.08, 0.85 * hm_a)
+		var hm_col := Color(1.0, 0.28, 0.18, hm_a)
 		var d1 := 8.0
 		var d2 := 19.0
-		reticle.draw_line(center + Vector2(-d2, -d2), center + Vector2(-d1, -d1), hm_col, 3.0, true)
-		reticle.draw_line(center + Vector2(d2, -d2), center + Vector2(d1, -d1), hm_col, 3.0, true)
-		reticle.draw_line(center + Vector2(-d2, d2), center + Vector2(-d1, d1), hm_col, 3.0, true)
-		reticle.draw_line(center + Vector2(d2, d2), center + Vector2(d1, d1), hm_col, 3.0, true)
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var c_dir := corner as Vector2
+			reticle.draw_line(center + c_dir * d2, center + c_dir * d1, hm_outline, 5.4, true)
+			reticle.draw_line(center + c_dir * d2, center + c_dir * d1, hm_col, 3.0, true)

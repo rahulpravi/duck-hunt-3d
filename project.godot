@@ -14,7 +14,7 @@ config/name="Duck Hunt 3D"
 config/description="First-person boat-based 3D duck hunting game for Android and desktop."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [autoload]
 

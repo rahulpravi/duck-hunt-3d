@@ -1,103 +1,152 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://scripts/duck.gd" id="1_duck"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
-albedo_color = Color(0.42, 0.43, 0.45, 1)
-roughness = 0.78
+albedo_color = Color(0.45, 0.44, 0.43, 1)
+roughness = 0.76
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_chest"]
+albedo_color = Color(0.46, 0.21, 0.12, 1)
+roughness = 0.72
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_belly"]
+albedo_color = Color(0.76, 0.74, 0.69, 1)
+roughness = 0.8
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tail"]
+albedo_color = Color(0.2, 0.19, 0.18, 1)
+roughness = 0.82
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_neck"]
+albedo_color = Color(0.96, 0.96, 0.95, 1)
+roughness = 0.68
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_head"]
+albedo_color = Color(0.05, 0.36, 0.2, 1)
+metallic = 0.28
+roughness = 0.28
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beak"]
+albedo_color = Color(0.9, 0.72, 0.16, 1)
+roughness = 0.38
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bill_tip"]
+albedo_color = Color(0.14, 0.12, 0.1, 1)
+roughness = 0.45
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wing_dark"]
+albedo_color = Color(0.28, 0.22, 0.17, 1)
+roughness = 0.8
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wing_outer"]
+albedo_color = Color(0.17, 0.14, 0.12, 1)
+roughness = 0.84
+disable_fog = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_speculum"]
+albedo_color = Color(0.12, 0.38, 0.78, 1)
+metallic = 0.3
+roughness = 0.3
+disable_fog = true
 
 [sub_resource type="SphereMesh" id="SphereMesh_body"]
 material = SubResource("StandardMaterial3D_body")
-radius = 0.25
-height = 0.5
-radial_segments = 14
+radius = 0.24
+height = 0.48
+radial_segments = 16
 rings = 10
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_chest"]
-albedo_color = Color(0.48, 0.24, 0.14, 1)
-roughness = 0.75
 
 [sub_resource type="SphereMesh" id="SphereMesh_chest"]
 material = SubResource("StandardMaterial3D_chest")
-radius = 0.22
-height = 0.44
-radial_segments = 12
+radius = 0.21
+height = 0.42
+radial_segments = 14
 rings = 8
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tail"]
-albedo_color = Color(0.88, 0.87, 0.83, 1)
-roughness = 0.8
+[sub_resource type="SphereMesh" id="SphereMesh_belly"]
+material = SubResource("StandardMaterial3D_belly")
+radius = 0.18
+height = 0.36
+radial_segments = 12
+rings = 8
 
 [sub_resource type="BoxMesh" id="BoxMesh_tail"]
 material = SubResource("StandardMaterial3D_tail")
-size = Vector3(0.24, 0.05, 0.28)
+size = Vector3(0.2, 0.045, 0.28)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_neck"]
-albedo_color = Color(0.95, 0.95, 0.95, 1)
-roughness = 0.7
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_neck"]
+[sub_resource type="BoxMesh" id="BoxMesh_tail_white"]
 material = SubResource("StandardMaterial3D_neck")
-top_radius = 0.09
-bottom_radius = 0.12
-height = 0.1
+size = Vector3(0.26, 0.032, 0.18)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_neck_base"]
+material = SubResource("StandardMaterial3D_head")
+top_radius = 0.082
+bottom_radius = 0.105
+height = 0.15
 radial_segments = 12
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_head"]
-albedo_color = Color(0.06, 0.34, 0.21, 1)
-metallic = 0.18
-roughness = 0.36
+[sub_resource type="CylinderMesh" id="CylinderMesh_neck_ring"]
+material = SubResource("StandardMaterial3D_neck")
+top_radius = 0.095
+bottom_radius = 0.11
+height = 0.06
+radial_segments = 12
 
 [sub_resource type="SphereMesh" id="SphereMesh_head"]
 material = SubResource("StandardMaterial3D_head")
-radius = 0.14
-height = 0.26
-radial_segments = 12
+radius = 0.125
+height = 0.23
+radial_segments = 14
 rings = 8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beak"]
-albedo_color = Color(0.93, 0.74, 0.15, 1)
-roughness = 0.42
 
 [sub_resource type="BoxMesh" id="BoxMesh_beak"]
 material = SubResource("StandardMaterial3D_beak")
-size = Vector3(0.085, 0.055, 0.22)
+size = Vector3(0.072, 0.044, 0.21)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wing_dark"]
-albedo_color = Color(0.24, 0.19, 0.15, 1)
-roughness = 0.82
+[sub_resource type="BoxMesh" id="BoxMesh_bill_tip"]
+material = SubResource("StandardMaterial3D_bill_tip")
+size = Vector3(0.056, 0.032, 0.04)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wing_inner"]
 material = SubResource("StandardMaterial3D_wing_dark")
-size = Vector3(0.5, 0.035, 0.28)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_speculum"]
-albedo_color = Color(0.14, 0.36, 0.72, 1)
-metallic = 0.2
-roughness = 0.35
+size = Vector3(0.42, 0.032, 0.28)
 
 [sub_resource type="BoxMesh" id="BoxMesh_speculum"]
 material = SubResource("StandardMaterial3D_speculum")
-size = Vector3(0.22, 0.04, 0.12)
+size = Vector3(0.22, 0.036, 0.11)
 
-[sub_resource type="BoxMesh" id="BoxMesh_wing_tip"]
-material = SubResource("StandardMaterial3D_wing_dark")
-size = Vector3(0.42, 0.025, 0.18)
+[sub_resource type="BoxMesh" id="BoxMesh_wing_white_bar"]
+material = SubResource("StandardMaterial3D_neck")
+size = Vector3(0.24, 0.034, 0.04)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wing_outer"]
+material = SubResource("StandardMaterial3D_wing_outer")
+size = Vector3(0.48, 0.022, 0.18)
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
-radius = 0.34
-height = 1.2
+radius = 0.4
+height = 1.44
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wings"]
-size = Vector3(1.55, 0.36, 0.62)
+size = Vector3(1.85, 0.44, 0.72)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_feather"]
-albedo_color = Color(0.84, 0.78, 0.68, 1)
+albedo_color = Color(0.86, 0.8, 0.72, 1)
 roughness = 0.9
 
 [sub_resource type="BoxMesh" id="BoxMesh_feather"]
 material = SubResource("StandardMaterial3D_feather")
-size = Vector3(0.09, 0.02, 0.16)
+size = Vector3(0.085, 0.015, 0.15)
 
 [node name="Duck" type="Node3D"]
 script = ExtResource("1_duck")
@@ -105,58 +154,88 @@ script = ExtResource("1_duck")
 [node name="VisualRoot" type="Node3D" parent="."]
 
 [node name="Body" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(0.95, 0, 0, 0, 0.78, 0, 0, 0, 1.55, 0, 0, 0.04)
+transform = Transform3D(0.9, 0, 0, 0, 0.74, 0, 0, 0, 1.58, 0, 0, 0.05)
 mesh = SubResource("SphereMesh_body")
 
 [node name="Chest" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(0.92, 0, 0, 0, 0.82, 0, 0, 0, 0.95, 0, 0.02, -0.18)
+transform = Transform3D(0.86, 0, 0, 0, 0.78, 0, 0, 0, 0.96, 0, 0.01, -0.18)
 mesh = SubResource("SphereMesh_chest")
 
+[node name="Belly" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(0.88, 0, 0, 0, 0.65, 0, 0, 0, 1.45, 0, -0.055, 0.05)
+mesh = SubResource("SphereMesh_belly")
+
 [node name="Tail" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0.06, 0.43)
+transform = Transform3D(1, 0, 0, 0, 0.906308, -0.422618, 0, 0.422618, 0.906308, 0, 0.065, 0.45)
 mesh = SubResource("BoxMesh_tail")
 
+[node name="TailTrim" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0.035, 0.42)
+mesh = SubResource("BoxMesh_tail_white")
+
 [node name="NeckRing" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 0.1, -0.37)
-mesh = SubResource("CylinderMesh_neck")
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0.095, -0.37)
+mesh = SubResource("CylinderMesh_neck_ring")
+
+[node name="NeckUpper" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 0.145, -0.43)
+mesh = SubResource("CylinderMesh_neck_base")
 
 [node name="Head" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(0.92, 0, 0, 0, 0.9, 0, 0, 0, 1.08, 0, 0.18, -0.46)
+transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.12, 0, 0.21, -0.5)
 mesh = SubResource("SphereMesh_head")
 
 [node name="Beak" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 0.994522, 0.104528, 0, -0.104528, 0.994522, 0, 0.155, -0.63)
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.185, -0.67)
 mesh = SubResource("BoxMesh_beak")
 
+[node name="BillTip" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.175, -0.775)
+mesh = SubResource("BoxMesh_bill_tip")
+
 [node name="LeftWingPivot" type="Node3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.18, 0.08, -0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.17, 0.075, -0.05)
 
 [node name="WingInner" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
-transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.24, 0, 0.03)
+transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.21, 0, 0.03)
 mesh = SubResource("BoxMesh_wing_inner")
 
 [node name="WingSpeculum" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
-transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.22, 0.008, 0.11)
+transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.2, 0.008, 0.1)
 mesh = SubResource("BoxMesh_speculum")
 
-[node name="WingTip" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
-transform = Transform3D(0.939693, 0, -0.34202, 0, 1, 0, 0.34202, 0, 0.939693, -0.61, 0, 0.13)
-mesh = SubResource("BoxMesh_wing_tip")
+[node name="WingWhiteBar" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
+transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.21, 0.006, 0.155)
+mesh = SubResource("BoxMesh_wing_white_bar")
+
+[node name="ElbowPivot" type="Node3D" parent="VisualRoot/LeftWingPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.41, 0, 0.05)
+
+[node name="WingOuter" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot/ElbowPivot"]
+transform = Transform3D(0.939693, 0, -0.34202, 0, 1, 0, 0.34202, 0, 0.939693, -0.22, 0, 0.07)
+mesh = SubResource("BoxMesh_wing_outer")
 
 [node name="RightWingPivot" type="Node3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 0.08, -0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17, 0.075, -0.05)
 
 [node name="WingInner" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
-transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.24, 0, 0.03)
+transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.21, 0, 0.03)
 mesh = SubResource("BoxMesh_wing_inner")
 
 [node name="WingSpeculum" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
-transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.22, 0.008, 0.11)
+transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.2, 0.008, 0.1)
 mesh = SubResource("BoxMesh_speculum")
 
-[node name="WingTip" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
-transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, 0.61, 0, 0.13)
-mesh = SubResource("BoxMesh_wing_tip")
+[node name="WingWhiteBar" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
+transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.21, 0.006, 0.155)
+mesh = SubResource("BoxMesh_wing_white_bar")
+
+[node name="ElbowPivot" type="Node3D" parent="VisualRoot/RightWingPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.41, 0, 0.05)
+
+[node name="WingOuter" type="MeshInstance3D" parent="VisualRoot/RightWingPivot/ElbowPivot"]
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, 0.22, 0, 0.07)
+mesh = SubResource("BoxMesh_wing_outer")
 
 [node name="Hitbox" type="Area3D" parent="."]
 collision_layer = 2
@@ -164,7 +243,7 @@ collision_mask = 0
 monitoring = false
 
 [node name="BodyCollider" type="CollisionShape3D" parent="Hitbox"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.06, -0.14)
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.06, -0.16)
 shape = SubResource("CapsuleShape3D_body")
 
 [node name="WingCollider" type="CollisionShape3D" parent="Hitbox"]
@@ -173,17 +252,19 @@ shape = SubResource("BoxShape3D_wings")
 
 [node name="DeathFeathers" type="CPUParticles3D" parent="."]
 emitting = false
-amount = 18
-lifetime = 0.9
+amount = 26
+lifetime = 1.35
 one_shot = true
-explosiveness = 0.92
+explosiveness = 0.88
 mesh = SubResource("BoxMesh_feather")
 direction = Vector3(0, 1, 0)
 spread = 180.0
-gravity = Vector3(0, -3.5, 0)
-initial_velocity_min = 1.6
+gravity = Vector3(0, -2.4, 0)
+initial_velocity_min = 1.4
 initial_velocity_max = 4.2
-angular_velocity_min = -180.0
-angular_velocity_max = 180.0
-scale_amount_min = 0.7
-scale_amount_max = 1.3
+damping_min = 2.2
+damping_max = 3.8
+angular_velocity_min = -220.0
+angular_velocity_max = 220.0
+scale_amount_min = 0.65
+scale_amount_max = 1.35

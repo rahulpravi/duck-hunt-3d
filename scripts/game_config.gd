@@ -28,6 +28,7 @@ const DIFFICULTY_PRESETS: Dictionary = {
 		"ads_spread_deg": 3.2,
 		"reticle_hip_radius": 66.0,
 		"reticle_ads_radius": 34.0,
+		"round_quota": 5,
 	},
 	DifficultyMode.NORMAL: {
 		"key": "normal",
@@ -42,6 +43,7 @@ const DIFFICULTY_PRESETS: Dictionary = {
 		"ads_spread_deg": 2.6,
 		"reticle_hip_radius": 48.0,
 		"reticle_ads_radius": 26.0,
+		"round_quota": 6,
 	},
 	DifficultyMode.HARD: {
 		"key": "hard",
@@ -56,6 +58,7 @@ const DIFFICULTY_PRESETS: Dictionary = {
 		"ads_spread_deg": 0.05,
 		"reticle_hip_radius": 22.0,
 		"reticle_ads_radius": 14.0,
+		"round_quota": 7,
 	},
 }
 

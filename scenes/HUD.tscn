@@ -1,86 +1,137 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_glass"]
-bg_color = Color(0.06, 0.09, 0.13, 0.72)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.76, 0.85, 0.95, 0.26)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_clear"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fire_btn"]
-bg_color = Color(0.82, 0.24, 0.14, 0.84)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(1, 0.78, 0.42, 0.92)
-corner_radius_top_left = 72
-corner_radius_top_right = 72
-corner_radius_bottom_right = 72
-corner_radius_bottom_left = 72
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_action_btn"]
-bg_color = Color(0.1, 0.16, 0.22, 0.76)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_overlay_card"]
+bg_color = Color(0.039, 0.082, 0.141, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.78, 0.88, 0.98, 0.52)
-corner_radius_top_left = 54
-corner_radius_top_right = 54
-corner_radius_bottom_right = 54
-corner_radius_bottom_left = 54
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pill_btn"]
-bg_color = Color(0.08, 0.13, 0.18, 0.82)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.78, 0.88, 0.98, 0.48)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_play_btn"]
-bg_color = Color(0.86, 0.34, 0.14, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.82, 0.4, 0.95)
+border_color = Color(0.22, 0.74, 0.97, 0.85)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
 corner_radius_bottom_left = 18
+shadow_color = Color(0.14, 0.62, 0.95, 0.28)
+shadow_size = 14
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mode_btn"]
-bg_color = Color(0.11, 0.17, 0.24, 0.86)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_banner"]
+bg_color = Color(0.039, 0.082, 0.141, 0.82)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.78, 0.88, 0.98, 0.45)
+border_color = Color(0.22, 0.74, 0.97, 0.9)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+shadow_color = Color(0.18, 0.68, 0.96, 0.28)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_cyan"]
+bg_color = Color(0.055, 0.13, 0.23, 0.86)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.22, 0.74, 0.97, 0.9)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
+shadow_color = Color(0.22, 0.74, 0.97, 0.22)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_cyan_hover"]
+bg_color = Color(0.09, 0.21, 0.36, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.42, 0.84, 1, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+shadow_color = Color(0.22, 0.74, 0.97, 0.35)
+shadow_size = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_play"]
+bg_color = Color(0.76, 0.11, 0.12, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.24, 0.22, 0.98)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(1, 0.18, 0.18, 0.35)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_play_hover"]
+bg_color = Color(0.9, 0.16, 0.16, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.45, 0.42, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(1, 0.24, 0.22, 0.45)
+shadow_size = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mode_btn"]
+bg_color = Color(0.05, 0.11, 0.19, 0.85)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.22, 0.74, 0.97, 0.55)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reload_bg"]
+bg_color = Color(0.06, 0.12, 0.2, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reload_fill"]
+bg_color = Color(0.22, 0.74, 0.97, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_scrim"]
+bg_color = Color(0.02, 0.05, 0.09, 0.52)
 
 [node name="HUD" type="CanvasLayer"]
-process_mode = 3
-layer = 5
+layer = 10
 script = ExtResource("1_hud")
 
 [node name="GameplayHUD" type="Control" parent="."]
 layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PopupLayer" type="Control" parent="GameplayHUD"]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -95,15 +146,23 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -100.0
-offset_top = -100.0
-offset_right = 100.0
-offset_bottom = 100.0
+offset_left = -90.0
+offset_top = -90.0
+offset_right = 90.0
+offset_bottom = 90.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="PopupLayer" type="Control" parent="GameplayHUD"]
+[node name="TopLeftPanel" type="Control" parent="GameplayHUD"]
+layout_mode = 1
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 310.0
+offset_bottom = 104.0
+mouse_filter = 2
+
+[node name="GlassDraw" type="Control" parent="GameplayHUD/TopLeftPanel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -112,80 +171,97 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopLeftPanel" type="PanelContainer" parent="GameplayHUD"]
+[node name="TrophyIcon" type="Control" parent="GameplayHUD/TopLeftPanel"]
 layout_mode = 1
-offset_left = 20.0
-offset_top = 18.0
-offset_right = 276.0
-offset_bottom = 114.0
+offset_left = 12.0
+offset_top = 15.0
+offset_right = 68.0
+offset_bottom = 73.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
 
-[node name="Margin" type="MarginContainer" parent="GameplayHUD/TopLeftPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 10
-
-[node name="VBox" type="VBoxContainer" parent="GameplayHUD/TopLeftPanel/Margin"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 3
-
-[node name="ScoreLabel" type="Label" parent="GameplayHUD/TopLeftPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
+[node name="ScoreLabel" type="Label" parent="GameplayHUD/TopLeftPanel"]
+layout_mode = 1
+offset_left = 74.0
+offset_top = 10.0
+offset_right = 294.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.1, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 24
 text = "SCORE  000000"
 
-[node name="StreakLabel" type="Label" parent="GameplayHUD/TopLeftPanel/Margin/VBox"]
-layout_mode = 2
+[node name="StreakLabel" type="Label" parent="GameplayHUD/TopLeftPanel"]
+layout_mode = 1
+offset_left = 75.0
+offset_top = 40.0
+offset_right = 294.0
+offset_bottom = 62.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 0.92)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.1, 0.8)
 theme_override_font_sizes/font_size = 15
-text = "STREAK  x0"
+text = "STREAK ×0"
 
-[node name="AccuracyLabel" type="Label" parent="GameplayHUD/TopLeftPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.84, 0.9, 0.85)
-theme_override_font_sizes/font_size = 13
-text = "HITS 0  •  ACC 0%"
+[node name="AccuracyLabel" type="Label" parent="GameplayHUD/TopLeftPanel"]
+layout_mode = 1
+offset_left = 75.0
+offset_top = 60.0
+offset_right = 294.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.78, 0.88, 0.96, 0.88)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.1, 0.8)
+theme_override_font_sizes/font_size = 14
+text = "HITS: 0 - ACC: 0%"
 
-[node name="TopCenterPanel" type="PanelContainer" parent="GameplayHUD"]
+[node name="TopCenterPanel" type="Control" parent="GameplayHUD"]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -180.0
-offset_top = 18.0
-offset_right = 180.0
-offset_bottom = 78.0
+offset_left = -245.0
+offset_top = 16.0
+offset_right = 245.0
+offset_bottom = 86.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
 
-[node name="Margin" type="MarginContainer" parent="GameplayHUD/TopCenterPanel"]
-layout_mode = 2
+[node name="GlassDraw" type="Control" parent="GameplayHUD/TopCenterPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 8
 
-[node name="VBox" type="VBoxContainer" parent="GameplayHUD/TopCenterPanel/Margin"]
-layout_mode = 2
+[node name="VBox" type="VBoxContainer" parent="GameplayHUD/TopCenterPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_top = 9.0
+offset_right = -22.0
+offset_bottom = -9.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 7
 
-[node name="RoundTitleLabel" type="Label" parent="GameplayHUD/TopCenterPanel/Margin/VBox"]
+[node name="RoundTitleLabel" type="Label" parent="GameplayHUD/TopCenterPanel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "R1 • DAWN MIST [NORMAL]"
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.1, 0.85)
+theme_override_font_sizes/font_size = 17
+text = "R1 • DAWN • FAJAR [NORMAL]"
 horizontal_alignment = 1
 
-[node name="DuckTrackerRow" type="HBoxContainer" parent="GameplayHUD/TopCenterPanel/Margin/VBox"]
+[node name="DuckTrackerRow" type="HBoxContainer" parent="GameplayHUD/TopCenterPanel/VBox"]
 layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 7
 alignment = 1
 
 [node name="TopRightBar" type="HBoxContainer" parent="GameplayHUD"]
@@ -193,118 +269,82 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -286.0
+offset_left = -296.0
 offset_top = 18.0
-offset_right = -20.0
-offset_bottom = 64.0
+offset_right = -18.0
+offset_bottom = 68.0
 grow_horizontal = 0
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 alignment = 2
 
 [node name="RecenterButton" type="Button" parent="GameplayHUD/TopRightBar"]
-custom_minimum_size = Vector2(156, 46)
+custom_minimum_size = Vector2(126, 48)
 layout_mode = 2
 focus_mode = 0
-action_mode = 0
-theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
-text = "RECENTER GYRO"
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
+
+[node name="Visual" type="Control" parent="GameplayHUD/TopRightBar/RecenterButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="GameplayHUD/TopRightBar/RecenterButton/Visual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_right = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "GYRO"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="PauseButton" type="Button" parent="GameplayHUD/TopRightBar"]
-custom_minimum_size = Vector2(96, 46)
+custom_minimum_size = Vector2(134, 48)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
-text = "PAUSE"
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
 
-[node name="AmmoPanel" type="PanelContainer" parent="GameplayHUD"]
+[node name="Visual" type="Control" parent="GameplayHUD/TopRightBar/PauseButton"]
 layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
+anchors_preset = 15
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -95.0
-offset_top = -104.0
-offset_right = 95.0
-offset_bottom = -20.0
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
 
-[node name="Margin" type="MarginContainer" parent="GameplayHUD/AmmoPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 8
-
-[node name="VBox" type="VBoxContainer" parent="GameplayHUD/AmmoPanel/Margin"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 5
-alignment = 1
-
-[node name="ShellsRow" type="HBoxContainer" parent="GameplayHUD/AmmoPanel/Margin/VBox"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 14
-alignment = 1
-
-[node name="Shell1" type="VBoxContainer" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Hull" type="ColorRect" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell1"]
-custom_minimum_size = Vector2(18, 28)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.86, 0.14, 0.12, 1)
-
-[node name="Brass" type="ColorRect" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell1"]
-custom_minimum_size = Vector2(18, 8)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.85, 0.68, 0.25, 1)
-
-[node name="Shell2" type="VBoxContainer" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Hull" type="ColorRect" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell2"]
-custom_minimum_size = Vector2(18, 28)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.86, 0.14, 0.12, 1)
-
-[node name="Brass" type="ColorRect" parent="GameplayHUD/AmmoPanel/Margin/VBox/ShellsRow/Shell2"]
-custom_minimum_size = Vector2(18, 8)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.85, 0.68, 0.25, 1)
-
-[node name="AmmoStatusLabel" type="Label" parent="GameplayHUD/AmmoPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "2 / 2 SHELLS"
+[node name="Label" type="Label" parent="GameplayHUD/TopRightBar/PauseButton/Visual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_right = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "PAUSE"
 horizontal_alignment = 1
-
-[node name="ReloadBar" type="ProgressBar" parent="GameplayHUD/AmmoPanel/Margin/VBox"]
-visible = false
-custom_minimum_size = Vector2(0, 6)
-layout_mode = 2
-mouse_filter = 2
-show_percentage = false
+vertical_alignment = 1
 
 [node name="BottomLeftControls" type="Control" parent="GameplayHUD"]
 layout_mode = 1
@@ -312,9 +352,9 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 26.0
-offset_top = -152.0
+offset_top = -148.0
 offset_right = 148.0
-offset_bottom = -30.0
+offset_bottom = -26.0
 grow_vertical = 0
 mouse_filter = 2
 
@@ -326,38 +366,107 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 focus_mode = 0
-action_mode = 0
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_action_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_action_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_action_btn")
-text = "SCOPE
-ADS"
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
 
-[node name="BottomRightControls" type="HBoxContainer" parent="GameplayHUD"]
+[node name="Visual" type="Control" parent="GameplayHUD/BottomLeftControls/AdsButton"]
 layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="GameplayHUD/BottomLeftControls/AdsButton/Visual"]
+layout_mode = 1
+anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -286.0
-offset_top = -172.0
-offset_right = -26.0
-offset_bottom = -26.0
-grow_horizontal = 0
+offset_top = -36.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.96, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 17
+text = "AIM"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AmmoPanel" type="Control" parent="GameplayHUD"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -114.0
+offset_top = -118.0
+offset_right = 114.0
+offset_bottom = -14.0
+grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 16
-alignment = 2
 
-[node name="ReloadRow" type="Control" parent="GameplayHUD/BottomRightControls"]
-custom_minimum_size = Vector2(98, 98)
-layout_mode = 2
-size_flags_vertical = 8
+[node name="GlassDraw" type="Control" parent="GameplayHUD/AmmoPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 
-[node name="ReloadButton" type="Button" parent="GameplayHUD/BottomRightControls/ReloadRow"]
+[node name="ShellsCanvas" type="Control" parent="GameplayHUD/AmmoPanel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 8.0
+offset_bottom = 66.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="AmmoStatusLabel" type="Label" parent="GameplayHUD/AmmoPanel"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -34.0
+offset_bottom = -11.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.1, 0.85)
+theme_override_font_sizes/font_size = 15
+text = "2 / 2 SHELLS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ReloadBar" type="ProgressBar" parent="GameplayHUD/AmmoPanel"]
+visible = false
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 26.0
+offset_top = -10.0
+offset_right = -26.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_reload_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_reload_fill")
+show_percentage = false
+
+[node name="ReloadButton" type="Button" parent="GameplayHUD/AmmoPanel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -365,23 +474,65 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 focus_mode = 0
-action_mode = 0
-theme_override_font_sizes/font_size = 15
-theme_override_styles/normal = SubResource("StyleBoxFlat_action_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_action_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_action_btn")
-text = "RELOAD"
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
+
+[node name="BottomRightControls" type="Control" parent="GameplayHUD"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -148.0
+offset_top = -148.0
+offset_right = -26.0
+offset_bottom = -26.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
 
 [node name="FireButton" type="Button" parent="GameplayHUD/BottomRightControls"]
-custom_minimum_size = Vector2(146, 146)
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 focus_mode = 0
-action_mode = 0
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxFlat_fire_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_fire_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_fire_btn")
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
+
+[node name="Visual" type="Control" parent="GameplayHUD/BottomRightControls/FireButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="GameplayHUD/BottomRightControls/FireButton/Visual"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -36.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 17
 text = "FIRE"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="RoundBanner" type="PanelContainer" parent="GameplayHUD"]
 visible = false
@@ -391,21 +542,21 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -150.0
-offset_right = 220.0
-offset_bottom = -64.0
+offset_left = -245.0
+offset_top = -175.0
+offset_right = 245.0
+offset_bottom = -95.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
+theme_override_styles/panel = SubResource("StyleBoxFlat_banner")
 
 [node name="Margin" type="MarginContainer" parent="GameplayHUD/RoundBanner"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 20
+theme_override_constants/margin_left = 22
 theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 20
+theme_override_constants/margin_right = 22
 theme_override_constants/margin_bottom = 12
 
 [node name="VBox" type="VBoxContainer" parent="GameplayHUD/RoundBanner/Margin"]
@@ -415,15 +566,16 @@ theme_override_constants/separation = 4
 
 [node name="BannerTitle" type="Label" parent="GameplayHUD/RoundBanner/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.38, 1)
-theme_override_font_sizes/font_size = 26
-text = "ROUND 1 • DAWN"
+theme_override_colors/font_color = Color(0.45, 0.88, 1, 1)
+theme_override_font_sizes/font_size = 24
+text = "ROUND 1 • DAWN • FAJAR"
 horizontal_alignment = 1
 
 [node name="BannerSubtitle" type="Label" parent="GameplayHUD/RoundBanner/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "10 Ducks Inbound"
+theme_override_colors/font_color = Color(0.92, 0.97, 1, 0.92)
+theme_override_font_sizes/font_size = 14
+text = "Golden Horizon Mist • 10 Ducks Incoming"
 horizontal_alignment = 1
 
 [node name="SummaryPanel" type="PanelContainer" parent="GameplayHUD"]
@@ -434,84 +586,79 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -235.0
-offset_top = -145.0
-offset_right = 235.0
-offset_bottom = 145.0
+offset_left = -250.0
+offset_top = -165.0
+offset_right = 250.0
+offset_bottom = 165.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
+theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_card")
 
 [node name="Margin" type="MarginContainer" parent="GameplayHUD/SummaryPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
 
 [node name="VBox" type="VBoxContainer" parent="GameplayHUD/SummaryPanel/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 14
-alignment = 1
 
-[node name="TitleLabel" type="Label" parent="GameplayHUD/SummaryPanel/Margin/VBox"]
+[node name="SummaryTitle" type="Label" parent="GameplayHUD/SummaryPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_colors/font_color = Color(0.38, 0.85, 1, 1)
 theme_override_font_sizes/font_size = 28
 text = "HUNT COMPLETE"
 horizontal_alignment = 1
 
 [node name="StatsLabel" type="Label" parent="GameplayHUD/SummaryPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 18
 text = "FINAL SCORE: 000000"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="ButtonsRow" type="HBoxContainer" parent="GameplayHUD/SummaryPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="PlayAgainButton" type="Button" parent="GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow"]
-custom_minimum_size = Vector2(170, 50)
+[node name="RetryRoundButton" type="Button" parent="GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow"]
+visible = false
+custom_minimum_size = Vector2(210, 56)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_play_btn")
-text = "HUNT AGAIN"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_play")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_play_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_play_hover")
+text = "RETRY ROUND"
+
+[node name="PlayAgainButton" type="Button" parent="GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow"]
+custom_minimum_size = Vector2(210, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_play")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_play_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_play_hover")
+text = "PLAY AGAIN"
 
 [node name="SummaryHomeButton" type="Button" parent="GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow"]
-custom_minimum_size = Vector2(130, 50)
+custom_minimum_size = Vector2(160, 56)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
+theme_override_colors/font_color = Color(0.94, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "HOME"
-
-[node name="DesktopHintLabel" type="Label" parent="GameplayHUD"]
-visible = false
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -350.0
-offset_top = -18.0
-offset_right = 350.0
-offset_bottom = 0.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.9, 0.94, 0.98, 0.65)
-theme_override_font_sizes/font_size = 12
-text = "PC: Mouse Aim • LMB/Space Fire • RMB/Shift Scope • R Reload • C Recenter • Tab Cursor • Esc Pause"
-horizontal_alignment = 1
 
 [node name="HomeOverlay" type="Control" parent="."]
 visible = false
@@ -521,17 +668,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 
-[node name="BackdropTint" type="ColorRect" parent="HomeOverlay"]
+[node name="Backdrop" type="Panel" parent="HomeOverlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-color = Color(0.04, 0.07, 0.11, 0.34)
+theme_override_styles/panel = SubResource("StyleBoxFlat_scrim")
 
 [node name="Center" type="CenterContainer" parent="HomeOverlay"]
 layout_mode = 1
@@ -544,39 +689,47 @@ grow_vertical = 2
 [node name="HomeCard" type="PanelContainer" parent="HomeOverlay/Center"]
 custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
+theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_card")
 
 [node name="Margin" type="MarginContainer" parent="HomeOverlay/Center/HomeCard"]
 layout_mode = 2
 theme_override_constants/margin_left = 30
-theme_override_constants/margin_top = 26
+theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 30
 theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="HomeOverlay/Center/HomeCard/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
-alignment = 1
+theme_override_constants/separation = 12
 
 [node name="TitleLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.34, 1)
-theme_override_font_sizes/font_size = 42
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.22, 0.74, 0.97, 0.45)
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 38
 text = "DUCK HUNT 3D"
 horizontal_alignment = 1
 
-[node name="SubTitleLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
+[node name="SubtitleLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.91, 0.97, 0.88)
-theme_override_font_sizes/font_size = 16
-text = "Misty Lake Boat-Based Over-Under Shotgun Hunting"
+theme_override_colors/font_color = Color(0.42, 0.86, 1, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "Dawn Marsh Expedition • Boat Shotgun Action"
 horizontal_alignment = 1
 
 [node name="BestScoreLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.78, 0.32, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_font_sizes/font_size = 17
 text = "BEST SCORE (NORMAL): 000000"
+horizontal_alignment = 1
+
+[node name="ModeHeader" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.94, 1, 0.85)
+theme_override_font_sizes/font_size = 13
+text = "SELECT DIFFICULTY"
 horizontal_alignment = 1
 
 [node name="ModeRow" type="HBoxContainer" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
@@ -585,67 +738,81 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="EasyButton" type="Button" parent="HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow"]
-custom_minimum_size = Vector2(146, 54)
+custom_minimum_size = Vector2(150, 50)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_mode_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "EASY"
 
 [node name="NormalButton" type="Button" parent="HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow"]
-custom_minimum_size = Vector2(146, 54)
+custom_minimum_size = Vector2(150, 50)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_mode_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "NORMAL"
 
 [node name="HardButton" type="Button" parent="HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow"]
-custom_minimum_size = Vector2(146, 54)
+custom_minimum_size = Vector2(150, 50)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_mode_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_mode_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "HARD"
 
 [node name="ModeDescLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
+custom_minimum_size = Vector2(480, 26)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.9, 0.96, 0.92)
+theme_override_colors/font_color = Color(0.84, 0.92, 0.98, 0.9)
 theme_override_font_sizes/font_size = 14
-text = "Balanced distance (24–38m), 1.0x flight speed, full-circle 7-pellet spread."
+text = "Balanced flight speed & 7-pellet spread matching crosshair circle."
 horizontal_alignment = 1
 autowrap_mode = 2
 
 [node name="ActionRow" type="HBoxContainer" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="PlayButton" type="Button" parent="HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow"]
-custom_minimum_size = Vector2(230, 62)
+custom_minimum_size = Vector2(240, 62)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_play_btn")
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_play")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_play_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_play_hover")
 text = "PLAY"
 
 [node name="HomeSettingsButton" type="Button" parent="HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow"]
-custom_minimum_size = Vector2(165, 62)
+custom_minimum_size = Vector2(180, 62)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "SETTINGS"
+
+[node name="DesktopHintLabel" type="Label" parent="HomeOverlay/Center/HomeCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.88, 0.96, 0.78)
+theme_override_font_sizes/font_size = 12
+text = "PC Controls: Mouse Aim • LMB Fire • RMB Scope • R Reload • C Recenter • Esc Pause"
+horizontal_alignment = 1
 
 [node name="PauseOverlay" type="Control" parent="."]
 visible = false
@@ -655,17 +822,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 
-[node name="BackdropTint" type="ColorRect" parent="PauseOverlay"]
+[node name="Backdrop" type="Panel" parent="PauseOverlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-color = Color(0.03, 0.05, 0.08, 0.56)
+theme_override_styles/panel = SubResource("StyleBoxFlat_scrim")
 
 [node name="Center" type="CenterContainer" parent="PauseOverlay"]
 layout_mode = 1
@@ -676,66 +841,66 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="PauseCard" type="PanelContainer" parent="PauseOverlay/Center"]
-custom_minimum_size = Vector2(380, 0)
+custom_minimum_size = Vector2(390, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
+theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_card")
 
 [node name="Margin" type="MarginContainer" parent="PauseOverlay/Center/PauseCard"]
 layout_mode = 2
 theme_override_constants/margin_left = 28
 theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="PauseOverlay/Center/PauseCard/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 14
-alignment = 1
 
-[node name="TitleLabel" type="Label" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
+[node name="PauseTitle" type="Label" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.34, 1)
+theme_override_colors/font_color = Color(0.42, 0.86, 1, 1)
 theme_override_font_sizes/font_size = 30
 text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="PauseInfoLabel" type="Label" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 0.92)
 theme_override_font_sizes/font_size = 15
-text = "MODE: NORMAL   •   SCORE: 000000"
+text = "MODE: NORMAL  •  SCORE: 000000"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
-custom_minimum_size = Vector2(240, 54)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-size_flags_horizontal = 4
 focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 20
-theme_override_styles/normal = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_play_btn")
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_play")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_play_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_play_hover")
 text = "RESUME"
 
 [node name="PauseSettingsButton" type="Button" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 4
 focus_mode = 0
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "SETTINGS"
 
 [node name="PauseHomeButton" type="Button" parent="PauseOverlay/Center/PauseCard/Margin/VBox"]
-custom_minimum_size = Vector2(240, 52)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 4
 focus_mode = 0
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "HOME"
 
 [node name="SettingsOverlay" type="Control" parent="."]
@@ -746,17 +911,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
 
-[node name="BackdropTint" type="ColorRect" parent="SettingsOverlay"]
+[node name="Backdrop" type="Panel" parent="SettingsOverlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-color = Color(0.03, 0.05, 0.08, 0.64)
+theme_override_styles/panel = SubResource("StyleBoxFlat_scrim")
 
 [node name="Center" type="CenterContainer" parent="SettingsOverlay"]
 layout_mode = 1
@@ -767,24 +930,24 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="SettingsCard" type="PanelContainer" parent="SettingsOverlay/Center"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(510, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_glass")
+theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_card")
 
 [node name="Margin" type="MarginContainer" parent="SettingsOverlay/Center/SettingsCard"]
 layout_mode = 2
 theme_override_constants/margin_left = 28
 theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="SettingsOverlay/Center/SettingsCard/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="TitleLabel" type="Label" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox"]
+[node name="SettingsTitle" type="Label" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.34, 1)
+theme_override_colors/font_color = Color(0.42, 0.86, 1, 1)
 theme_override_font_sizes/font_size = 28
 text = "GYRO SETTINGS"
 horizontal_alignment = 1
@@ -795,19 +958,19 @@ layout_mode = 2
 [node name="SensLabel" type="Label" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox/SensHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 18
 text = "Gyro Sensitivity"
 
 [node name="SensValueLabel" type="Label" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox/SensHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.34, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_font_sizes/font_size = 18
 text = "1.20x"
 
 [node name="SensitivitySlider" type="HSlider" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-focus_mode = 0
 min_value = 0.4
 max_value = 3.0
 step = 0.05
@@ -817,6 +980,7 @@ value = 1.2
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
 theme_override_font_sizes/font_size = 17
 text = "Invert Gyro Left / Right"
 
@@ -824,6 +988,7 @@ text = "Invert Gyro Left / Right"
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
 theme_override_font_sizes/font_size = 17
 text = "Invert Gyro Up / Down"
 
@@ -833,33 +998,34 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="BackButton" type="Button" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow"]
-custom_minimum_size = Vector2(120, 50)
+custom_minimum_size = Vector2(145, 52)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
-text = "DONE"
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
+text = "BACK"
 
 [node name="SettingsResumeButton" type="Button" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow"]
-visible = false
-custom_minimum_size = Vector2(130, 50)
+custom_minimum_size = Vector2(150, 52)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_play_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_play_btn")
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_play")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_play_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_play_hover")
 text = "RESUME"
 
 [node name="SettingsHomeButton" type="Button" parent="SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow"]
-visible = false
-custom_minimum_size = Vector2(120, 50)
+custom_minimum_size = Vector2(145, 52)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pill_btn")
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_cyan")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_cyan_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_cyan_hover")
 text = "HOME"

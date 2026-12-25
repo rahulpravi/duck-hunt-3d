@@ -17,6 +17,14 @@ enum GameState {
 @export var sun_light_path: NodePath = NodePath("../SunLight")
 @export var water_mesh_path: NodePath = NodePath("../LakeWater/WaterMesh")
 @export var boat_root_path: NodePath = NodePath("../BoatRoot")
+@export var env_props_path: NodePath = NodePath("../EnvironmentProps")
+
+@export_group("Atmosphere & HDRI")
+@export_range(-360.0, 360.0, 0.1) var hdri_yaw_degrees: float = 192.6:
+	set(value):
+		hdri_yaw_degrees = wrapf(value, -360.0, 360.0) if absf(value) > 360.0 else value
+		if is_node_ready():
+			_apply_hdri_rotation()
 
 @export_group("Round & Wave Tuning")
 @export var ducks_per_round: int = 10
@@ -31,6 +39,7 @@ enum GameState {
 @onready var sun_light: DirectionalLight3D = get_node(sun_light_path) as DirectionalLight3D
 @onready var water_mesh: MeshInstance3D = get_node(water_mesh_path) as MeshInstance3D
 @onready var boat_root: Node3D = get_node(boat_root_path) as Node3D
+@onready var env_props: Node3D = get_node_or_null(env_props_path) as Node3D
 
 var _ducks_container: Node3D
 var _splash_container: Node3D
@@ -39,6 +48,12 @@ var _game_state: GameState = GameState.HOME
 var _current_round_idx: int = 0
 var _round_ducks_spawned: int = 0
 var _round_ducks_resolved: int = 0
+var _round_hits: int = 0
+var _round_quota: int = 6
+var _round_start_score: int = 0
+var _round_start_hits: int = 0
+var _round_start_shots: int = 0
+var _round_start_ducks_flown: int = 0
 var _duck_statuses: Array[int] = []
 var _active_ducks: Array[DuckController] = []
 var _ambient_ducks: Array[DuckController] = []
@@ -55,65 +70,95 @@ var _multi_kill_count: int = 0
 var _pending_wave_timer: float = 0.0
 var _pending_next_round_timer: float = -1.0
 var _ambient_spawn_timer: float = 0.0
+var _ambient_quack_timer: float = 3.2
 var _boat_bob_time: float = 0.0
+var _water_impact_age: float = 10.0
+var _has_custom_hdri: bool = false
+var _hdri_horizon_color: Color = Color(0.56, 0.40, 0.32)
 
 var _audio_hit: AudioStreamPlayer
 var _audio_splash: AudioStreamPlayer
+var _audio_quack: AudioStreamPlayer
+var _audio_flap: AudioStreamPlayer
+var _audio_ambience: AudioStreamPlayer
 var _sfx_hit: AudioStreamWAV
 var _sfx_splash: AudioStreamWAV
+var _sfx_quack: AudioStreamWAV
+var _sfx_flap: AudioStreamWAV
 
-# Round lighting, sky, water, and fog palettes across Dawn, Morning, and Dusk.
+# Crisp bright morning/dawn/dusk lighting & water palettes (Ravile daylight tuning).
 var _round_configs: Array[Dictionary] = [
 	{
-		"name": "Dawn Mist",
-		"subtitle": "Early Sunrise Over Reeds • Calm Pace",
-		"sky_top": Color(0.15, 0.24, 0.44),
-		"sky_horizon": Color(0.90, 0.56, 0.42),
-		"ground_bottom": Color(0.14, 0.16, 0.22),
-		"fog_color": Color(0.76, 0.58, 0.54),
-		"fog_density": 0.0085,
-		"sun_color": Color(1.0, 0.72, 0.44),
-		"sun_energy": 1.18,
-		"sun_rot_deg": Vector3(-14.0, -28.0, 0.0),
-		"water_deep": Color(0.05, 0.14, 0.22),
-		"water_shallow": Color(0.11, 0.24, 0.30),
-		"water_sky": Color(0.84, 0.58, 0.48),
+		"name": "Dawn • Fajar",
+		"subtitle": "Crisp Morning Horizon • Calm Pace",
+		"sky_top": Color(0.14, 0.28, 0.52),
+		"sky_mid": Color(0.42, 0.50, 0.64),
+		"sky_horizon": Color(0.90, 0.64, 0.42),
+		"ground_bottom": Color(0.12, 0.16, 0.22),
+		"cloud_lit": Color(0.96, 0.80, 0.58),
+		"cloud_shadow": Color(0.38, 0.42, 0.52),
+		"cloud_coverage": 0.38,
+		"fog_color": Color(0.42, 0.44, 0.44),
+		"fog_density": 0.0020,
+		"hdri_energy": 0.85,
+		"mist_color": Color(0.84, 0.84, 0.84),
+		"mist_opacity": 0.16,
+		"sun_color": Color(1.0, 0.95, 0.86),
+		"sun_energy": 1.85,
+		"sun_rot_deg": Vector3(-22.0, 144.0, 0.0),
+		"water_deep": Color(0.045, 0.062, 0.058),
+		"water_shallow": Color(0.082, 0.105, 0.090),
+		"water_sky": Color(0.52, 0.56, 0.58),
 		"speed_range": Vector2(10.0, 12.6),
 		"wave_size_max": 2,
 		"score_mult": 1.0,
 	},
 	{
-		"name": "Morning Clear",
-		"subtitle": "Crisp Lake Glare • Brisk Flight",
-		"sky_top": Color(0.16, 0.46, 0.80),
-		"sky_horizon": Color(0.68, 0.84, 0.94),
-		"ground_bottom": Color(0.16, 0.24, 0.28),
-		"fog_color": Color(0.68, 0.80, 0.88),
-		"fog_density": 0.0052,
-		"sun_color": Color(1.0, 0.95, 0.85),
-		"sun_energy": 1.55,
-		"sun_rot_deg": Vector3(-42.0, 18.0, 0.0),
-		"water_deep": Color(0.03, 0.17, 0.27),
-		"water_shallow": Color(0.09, 0.31, 0.40),
-		"water_sky": Color(0.62, 0.80, 0.94),
+		"name": "Morning • Pagi",
+		"subtitle": "Bright Sunlit Sky • Brisk Flight",
+		"sky_top": Color(0.16, 0.44, 0.80),
+		"sky_mid": Color(0.40, 0.64, 0.88),
+		"sky_horizon": Color(0.68, 0.82, 0.92),
+		"ground_bottom": Color(0.14, 0.22, 0.28),
+		"cloud_lit": Color(0.95, 0.97, 1.0),
+		"cloud_shadow": Color(0.55, 0.68, 0.80),
+		"cloud_coverage": 0.42,
+		"fog_color": Color(0.54, 0.62, 0.68),
+		"fog_density": 0.0016,
+		"hdri_energy": 0.95,
+		"mist_color": Color(0.86, 0.92, 0.96),
+		"mist_opacity": 0.12,
+		"sun_color": Color(1.0, 0.97, 0.90),
+		"sun_energy": 1.95,
+		"sun_rot_deg": Vector3(-40.0, 146.0, 0.0),
+		"water_deep": Color(0.042, 0.072, 0.078),
+		"water_shallow": Color(0.078, 0.122, 0.118),
+		"water_sky": Color(0.54, 0.64, 0.72),
 		"speed_range": Vector2(12.5, 15.6),
 		"wave_size_max": 2,
 		"score_mult": 1.2,
 	},
 	{
-		"name": "Golden Dusk",
-		"subtitle": "Twilight Flock • Fast Crossing",
-		"sky_top": Color(0.10, 0.11, 0.26),
-		"sky_horizon": Color(0.92, 0.40, 0.20),
-		"ground_bottom": Color(0.10, 0.09, 0.15),
-		"fog_color": Color(0.64, 0.38, 0.34),
-		"fog_density": 0.0094,
-		"sun_color": Color(1.0, 0.50, 0.22),
-		"sun_energy": 1.10,
-		"sun_rot_deg": Vector3(-9.0, 36.0, 0.0),
-		"water_deep": Color(0.04, 0.08, 0.16),
-		"water_shallow": Color(0.12, 0.16, 0.24),
-		"water_sky": Color(0.86, 0.44, 0.26),
+		"name": "Dusk • Senja",
+		"subtitle": "Warm Sunset Channel • Fast Crossing",
+		"sky_top": Color(0.12, 0.10, 0.26),
+		"sky_mid": Color(0.44, 0.26, 0.36),
+		"sky_horizon": Color(0.88, 0.44, 0.24),
+		"ground_bottom": Color(0.09, 0.08, 0.14),
+		"cloud_lit": Color(0.96, 0.60, 0.36),
+		"cloud_shadow": Color(0.28, 0.20, 0.34),
+		"cloud_coverage": 0.40,
+		"fog_color": Color(0.46, 0.36, 0.34),
+		"fog_density": 0.0024,
+		"hdri_energy": 0.78,
+		"mist_color": Color(0.82, 0.64, 0.56),
+		"mist_opacity": 0.18,
+		"sun_color": Color(1.0, 0.78, 0.56),
+		"sun_energy": 1.50,
+		"sun_rot_deg": Vector3(-14.0, 208.0, 0.0),
+		"water_deep": Color(0.036, 0.052, 0.064),
+		"water_shallow": Color(0.072, 0.092, 0.098),
+		"water_sky": Color(0.52, 0.42, 0.38),
 		"speed_range": Vector2(14.5, 18.0),
 		"wave_size_max": 3,
 		"score_mult": 1.5,
@@ -139,6 +184,8 @@ func _ready() -> void:
 	if boat_root != null:
 		boat_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 
+	_try_load_custom_hdri()
+	_try_swap_custom_environment_glbs()
 	_setup_audio()
 	_connect_signals()
 	_apply_palette_immediate(_round_configs[0])
@@ -148,6 +195,8 @@ func _ready() -> void:
 func _setup_audio() -> void:
 	_sfx_hit = ProceduralSoundBank.create_hit_chime()
 	_sfx_splash = ProceduralSoundBank.create_water_splash()
+	_sfx_quack = ProceduralSoundBank.create_duck_quack()
+	_sfx_flap = ProceduralSoundBank.create_wing_flap()
 
 	_audio_hit = AudioStreamPlayer.new()
 	_audio_hit.stream = _sfx_hit
@@ -156,8 +205,31 @@ func _setup_audio() -> void:
 
 	_audio_splash = AudioStreamPlayer.new()
 	_audio_splash.stream = _sfx_splash
-	_audio_splash.volume_db = -7.0
+	_audio_splash.volume_db = -6.5
 	add_child(_audio_splash)
+
+	_audio_quack = AudioStreamPlayer.new()
+	_audio_quack.stream = _sfx_quack
+	_audio_quack.volume_db = -13.0
+	add_child(_audio_quack)
+
+	_audio_flap = AudioStreamPlayer.new()
+	_audio_flap.stream = _sfx_flap
+	_audio_flap.volume_db = -14.0
+	add_child(_audio_flap)
+
+	_audio_ambience = AudioStreamPlayer.new()
+	_audio_ambience.stream = ProceduralSoundBank.create_lake_ambience()
+	_audio_ambience.volume_db = -18.5
+	add_child(_audio_ambience)
+	_audio_ambience.play()
+
+
+func _exit_tree() -> void:
+	for player_node in [_audio_ambience, _audio_hit, _audio_splash, _audio_quack, _audio_flap]:
+		if player_node != null:
+			player_node.stop()
+			player_node.stream = null
 
 
 func _connect_signals() -> void:
@@ -198,6 +270,7 @@ func _connect_signals() -> void:
 		hud.pause_pressed.connect(pause_game)
 		hud.play_pressed.connect(start_new_game)
 		hud.play_again_pressed.connect(start_new_game)
+		hud.retry_round_pressed.connect(retry_current_round)
 		hud.resume_pressed.connect(resume_game)
 		hud.home_pressed.connect(enter_home)
 
@@ -248,6 +321,33 @@ func start_new_game() -> void:
 	_start_round(0)
 
 
+## Retries the current failed round without resetting earlier completed rounds.
+func retry_current_round() -> void:
+	get_tree().paused = false
+	_clear_all_ducks()
+	_game_state = GameState.PLAYING
+
+	_score = _round_start_score
+	_total_hits = _round_start_hits
+	_total_shots = _round_start_shots
+	_total_ducks_flown = _round_start_ducks_flown
+	_streak = 0
+	_multi_kill_count = 0
+	_multi_kill_timer = 0.0
+	_pending_next_round_timer = -1.0
+
+	if player != null:
+		player.sync_from_config()
+		player.reset_for_hunt()
+		player.set_controls_enabled(true)
+
+	if hud != null:
+		hud.show_gameplay_hud()
+		hud.update_score(_score, _streak, _total_hits, _total_shots)
+
+	_start_round(_current_round_idx)
+
+
 func pause_game() -> void:
 	if _game_state != GameState.PLAYING:
 		return
@@ -291,6 +391,16 @@ func _start_round(round_idx: int) -> void:
 	_current_round_idx = round_idx
 	_round_ducks_spawned = 0
 	_round_ducks_resolved = 0
+	_round_hits = 0
+	_round_start_score = _score
+	_round_start_hits = _total_hits
+	_round_start_shots = _total_shots
+	_round_start_ducks_flown = _total_ducks_flown
+
+	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	var diff_cfg: Dictionary = game_cfg.get_difficulty_config() if game_cfg != null else {}
+	_round_quota = mini(ducks_per_round, int(diff_cfg.get("round_quota", 6)))
+
 	_duck_statuses.clear()
 	for i in range(ducks_per_round):
 		_duck_statuses.append(0)
@@ -299,10 +409,10 @@ func _start_round(round_idx: int) -> void:
 	_target_palette = cfg
 
 	if hud != null:
-		hud.setup_round_tracker(_current_round_idx + 1, str(cfg["name"]), _duck_statuses)
+		hud.setup_round_tracker(_current_round_idx + 1, str(cfg["name"]), _duck_statuses, _round_hits, _round_quota)
 		hud.show_round_banner(
 			"ROUND %d  •  %s" % [_current_round_idx + 1, str(cfg["name"]).to_upper()],
-			str(cfg["subtitle"]),
+			"Target: Hit %d / %d Ducks • %s" % [_round_quota, ducks_per_round, str(cfg["subtitle"])],
 			2.3
 		)
 
@@ -320,6 +430,7 @@ func _process(delta: float) -> void:
 
 	_update_boat_bob(dt)
 	_update_atmosphere_transition(dt)
+	_update_water_impact_age(dt)
 
 	if _game_state == GameState.HOME:
 		if _ambient_ducks.size() < 3:
@@ -327,6 +438,10 @@ func _process(delta: float) -> void:
 			if _ambient_spawn_timer <= 0.0:
 				_spawn_ambient_flock(1)
 				_ambient_spawn_timer = 1.2
+		_ambient_quack_timer -= dt
+		if _ambient_quack_timer <= 0.0:
+			_play_distant_quack(-16.0)
+			_ambient_quack_timer = randf_range(4.0, 7.5)
 		return
 
 	if _game_state != GameState.PLAYING:
@@ -351,12 +466,18 @@ func _process(delta: float) -> void:
 
 
 func _update_boat_bob(delta: float) -> void:
-	if boat_root == null:
-		return
 	_boat_bob_time += delta
-	boat_root.position.y = sin(_boat_bob_time * 1.35) * 0.028
-	boat_root.rotation.z = sin(_boat_bob_time * 0.95) * deg_to_rad(0.65)
-	boat_root.rotation.x = cos(_boat_bob_time * 1.15) * deg_to_rad(0.45)
+	if boat_root != null:
+		boat_root.position.y = sin(_boat_bob_time * 1.35) * 0.028
+		boat_root.rotation.z = sin(_boat_bob_time * 0.95) * deg_to_rad(0.65)
+		boat_root.rotation.x = cos(_boat_bob_time * 1.15) * deg_to_rad(0.45)
+
+
+func _update_water_impact_age(delta: float) -> void:
+	if _water_impact_age < 2.6:
+		_water_impact_age += delta
+		if water_mesh != null and water_mesh.material_override is ShaderMaterial:
+			(water_mesh.material_override as ShaderMaterial).set_shader_parameter(&"impact_age", _water_impact_age)
 
 
 func _spawn_ambient_flock(count: int) -> void:
@@ -412,7 +533,20 @@ func _spawn_next_wave() -> void:
 		duck.splashed_water.connect(_spawn_water_splash.bind(true))
 		_active_ducks.append(duck)
 
+	_play_distant_quack(-6.5)
+	if _audio_flap != null:
+		_audio_flap.pitch_scale = randf_range(0.9, 1.15)
+		_audio_flap.play()
+
 	_pending_wave_timer = inter_wave_delay
+
+
+func _play_distant_quack(vol_db: float) -> void:
+	if _audio_quack == null or _sfx_quack == null:
+		return
+	_audio_quack.volume_db = vol_db
+	_audio_quack.pitch_scale = randf_range(0.92, 1.12)
+	_audio_quack.play()
 
 
 func _generate_curved_flight_path(slot_idx: int, wave_count: int, dist_min: float, dist_max: float) -> Dictionary:
@@ -421,9 +555,9 @@ func _generate_curved_flight_path(slot_idx: int, wave_count: int, dist_min: floa
 	var depth_end := -randf_range(dist_min, dist_max)
 	var lateral_span := clampf(dist_max * 1.05, 24.0, 50.0) + randf_range(-3.0, 4.0)
 
-	var y_start := randf_range(3.8, 8.8) + float(slot_idx) * 0.9
-	var y_peak := randf_range(7.8, 15.8)
-	var y_end := randf_range(4.8, 12.0)
+	var y_start := randf_range(5.2, 8.2) + float(slot_idx) * 0.45
+	var y_peak := randf_range(7.5, 11.2)
+	var y_end := randf_range(5.5, 9.0)
 
 	var start_pos := Vector3(-dir_sign * lateral_span, y_start, depth_start)
 	var end_pos := Vector3(dir_sign * lateral_span, y_end, depth_end)
@@ -453,6 +587,7 @@ func _on_player_shot_fired(_shells_remaining: int, pellets_hit_count: int) -> vo
 func _on_duck_killed(duck: DuckController, base_points: int, distance_m: float, hit_world_pos: Vector3) -> void:
 	_active_ducks.erase(duck)
 	_round_ducks_resolved += 1
+	_round_hits += 1
 	_total_hits += 1
 	_streak += 1
 	_best_streak = maxi(_best_streak, _streak)
@@ -490,6 +625,7 @@ func _on_duck_killed(duck: DuckController, base_points: int, distance_m: float, 
 		_audio_hit.play()
 
 	if hud != null:
+		hud.update_round_quota(_round_hits, _round_quota)
 		hud.update_score(_score, _streak, _total_hits, _total_shots)
 		var cam := player.camera if player != null else null
 		hud.spawn_score_popup(cam, hit_world_pos, total_points, distance_m, bonus_tag)
@@ -517,6 +653,15 @@ func _on_duck_escaped(duck: DuckController) -> void:
 
 func _check_round_completion() -> void:
 	if _round_ducks_resolved < ducks_per_round:
+		return
+
+	# Enforce round target quota before advancing.
+	if _round_hits < _round_quota:
+		_game_state = GameState.GAME_OVER
+		if player != null:
+			player.set_controls_enabled(false)
+		if hud != null:
+			hud.show_round_failed(_current_round_idx + 1, _round_hits, _round_quota, _score)
 		return
 
 	if _current_round_idx + 1 < _round_configs.size():
@@ -550,37 +695,43 @@ func _spawn_water_splash(world_pos: Vector3, play_sound: bool) -> void:
 		_audio_splash.pitch_scale = randf_range(0.92, 1.08)
 		_audio_splash.play()
 
+	_water_impact_age = 0.0
+	if water_mesh != null and water_mesh.material_override is ShaderMaterial:
+		var wmat := water_mesh.material_override as ShaderMaterial
+		wmat.set_shader_parameter(&"impact_origin", world_pos)
+		wmat.set_shader_parameter(&"impact_age", 0.0)
+
 	var splash := CPUParticles3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.88, 0.94, 0.98, 0.72)
-	mat.roughness = 0.25
+	mat.albedo_color = Color(0.92, 0.96, 0.99, 0.78)
+	mat.roughness = 0.22
 
 	var mesh := SphereMesh.new()
 	mesh.material = mat
-	mesh.radius = 0.08
-	mesh.height = 0.16
+	mesh.radius = 0.09
+	mesh.height = 0.18
 	mesh.radial_segments = 6
 	mesh.rings = 4
 
 	splash.mesh = mesh
-	splash.amount = 14 if play_sound else 7
-	splash.lifetime = 0.65
+	splash.amount = 22 if play_sound else 9
+	splash.lifetime = 0.78 if play_sound else 0.55
 	splash.one_shot = true
 	splash.explosiveness = 0.95
 	splash.direction = Vector3(0.0, 1.0, 0.0)
-	splash.spread = 32.0
-	splash.gravity = Vector3(0.0, -14.0, 0.0)
-	splash.initial_velocity_min = 3.2 if play_sound else 2.2
-	splash.initial_velocity_max = 6.2 if play_sound else 3.8
-	splash.scale_amount_min = 0.6
-	splash.scale_amount_max = 1.4
+	splash.spread = 34.0
+	splash.gravity = Vector3(0.0, -14.5, 0.0)
+	splash.initial_velocity_min = 3.6 if play_sound else 2.2
+	splash.initial_velocity_max = 7.4 if play_sound else 4.0
+	splash.scale_amount_min = 0.65
+	splash.scale_amount_max = 1.65
 
 	_splash_container.add_child(splash)
 	splash.global_position = Vector3(world_pos.x, 0.08, world_pos.z)
 	splash.emitting = true
 
-	var cleanup := get_tree().create_timer(1.0)
+	var cleanup := get_tree().create_timer(1.1)
 	cleanup.timeout.connect(func() -> void:
 		if is_instance_valid(splash):
 			splash.queue_free()
@@ -589,16 +740,27 @@ func _spawn_water_splash(world_pos: Vector3, play_sound: bool) -> void:
 
 func _apply_palette_immediate(cfg: Dictionary) -> void:
 	_target_palette = cfg
+	var fog_col: Color = _hdri_horizon_color if _has_custom_hdri else cfg["fog_color"]
+	var water_sky_col: Color = _hdri_horizon_color if _has_custom_hdri else cfg["water_sky"]
+
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
-		env.fog_light_color = cfg["fog_color"]
+		env.sky_custom_fov = 0.0
+		env.fog_light_color = fog_col
 		env.fog_density = float(cfg["fog_density"])
-		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
-			sky_mat.sky_top_color = cfg["sky_top"]
-			sky_mat.sky_horizon_color = cfg["sky_horizon"]
-			sky_mat.ground_bottom_color = cfg["ground_bottom"]
-			sky_mat.ground_horizon_color = cfg["sky_horizon"]
+		env.fog_depth_begin = 85.0
+		if _has_custom_hdri and env.sky != null and env.sky.sky_material is PanoramaSkyMaterial:
+			(env.sky.sky_material as PanoramaSkyMaterial).energy_multiplier = float(cfg.get("hdri_energy", 1.15))
+		elif not _has_custom_hdri and env.sky != null and env.sky.sky_material is ShaderMaterial:
+			var smat := env.sky.sky_material as ShaderMaterial
+			smat.set_shader_parameter(&"sky_top_color", cfg["sky_top"])
+			smat.set_shader_parameter(&"sky_mid_color", cfg["sky_mid"])
+			smat.set_shader_parameter(&"sky_horizon_color", cfg["sky_horizon"])
+			smat.set_shader_parameter(&"ground_bottom_color", cfg["ground_bottom"])
+			smat.set_shader_parameter(&"cloud_lit_color", cfg["cloud_lit"])
+			smat.set_shader_parameter(&"cloud_shadow_color", cfg["cloud_shadow"])
+			smat.set_shader_parameter(&"sun_disc_color", cfg["sun_color"])
+			smat.set_shader_parameter(&"cloud_coverage", float(cfg["cloud_coverage"]))
 
 	if sun_light != null:
 		sun_light.light_color = cfg["sun_color"]
@@ -609,25 +771,47 @@ func _apply_palette_immediate(cfg: Dictionary) -> void:
 		var wmat := water_mesh.material_override as ShaderMaterial
 		wmat.set_shader_parameter(&"deep_color", cfg["water_deep"])
 		wmat.set_shader_parameter(&"shallow_color", cfg["water_shallow"])
-		wmat.set_shader_parameter(&"sky_reflection_color", cfg["water_sky"])
+		wmat.set_shader_parameter(&"sky_reflection_color", water_sky_col)
 		wmat.set_shader_parameter(&"sun_glint_color", cfg["sun_color"])
+		wmat.set_shader_parameter(&"fog_horizon_color", fog_col)
+		if sun_light != null:
+			wmat.set_shader_parameter(&"sun_direction", sun_light.global_transform.basis.z.normalized())
 
 
 func _update_atmosphere_transition(delta: float) -> void:
 	if _target_palette.is_empty():
 		return
 	var t := minf(1.0, delta * atmosphere_blend_speed)
+	var target_fog_col: Color = _hdri_horizon_color if _has_custom_hdri else _target_palette["fog_color"]
+	var target_fog_density: float = float(_target_palette["fog_density"])
+	var target_water_sky: Color = _hdri_horizon_color if _has_custom_hdri else _target_palette["water_sky"]
 
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
-		env.fog_light_color = env.fog_light_color.lerp(_target_palette["fog_color"], t)
-		env.fog_density = lerpf(env.fog_density, float(_target_palette["fog_density"]), t)
-		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
-			sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(_target_palette["sky_top"], t)
-			sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(_target_palette["sky_horizon"], t)
-			sky_mat.ground_bottom_color = sky_mat.ground_bottom_color.lerp(_target_palette["ground_bottom"], t)
-			sky_mat.ground_horizon_color = sky_mat.ground_horizon_color.lerp(_target_palette["sky_horizon"], t)
+		env.fog_light_color = env.fog_light_color.lerp(target_fog_col, t)
+		env.fog_density = lerpf(env.fog_density, target_fog_density, t)
+		if _has_custom_hdri and env.sky != null and env.sky.sky_material is PanoramaSkyMaterial:
+			var pmat := env.sky.sky_material as PanoramaSkyMaterial
+			pmat.energy_multiplier = lerpf(pmat.energy_multiplier, float(_target_palette.get("hdri_energy", 1.15)), t)
+		elif not _has_custom_hdri and env.sky != null and env.sky.sky_material is ShaderMaterial:
+			var smat := env.sky.sky_material as ShaderMaterial
+			var cur_top: Color = smat.get_shader_parameter(&"sky_top_color")
+			var cur_mid: Color = smat.get_shader_parameter(&"sky_mid_color")
+			var cur_hor: Color = smat.get_shader_parameter(&"sky_horizon_color")
+			var cur_gnd: Color = smat.get_shader_parameter(&"ground_bottom_color")
+			var cur_clit: Color = smat.get_shader_parameter(&"cloud_lit_color")
+			var cur_csh: Color = smat.get_shader_parameter(&"cloud_shadow_color")
+			var cur_sdisc: Color = smat.get_shader_parameter(&"sun_disc_color")
+			var cur_ccov: float = float(smat.get_shader_parameter(&"cloud_coverage"))
+
+			smat.set_shader_parameter(&"sky_top_color", cur_top.lerp(_target_palette["sky_top"], t))
+			smat.set_shader_parameter(&"sky_mid_color", cur_mid.lerp(_target_palette["sky_mid"], t))
+			smat.set_shader_parameter(&"sky_horizon_color", cur_hor.lerp(_target_palette["sky_horizon"], t))
+			smat.set_shader_parameter(&"ground_bottom_color", cur_gnd.lerp(_target_palette["ground_bottom"], t))
+			smat.set_shader_parameter(&"cloud_lit_color", cur_clit.lerp(_target_palette["cloud_lit"], t))
+			smat.set_shader_parameter(&"cloud_shadow_color", cur_csh.lerp(_target_palette["cloud_shadow"], t))
+			smat.set_shader_parameter(&"sun_disc_color", cur_sdisc.lerp(_target_palette["sun_color"], t))
+			smat.set_shader_parameter(&"cloud_coverage", lerpf(cur_ccov, float(_target_palette["cloud_coverage"]), t))
 
 	if sun_light != null:
 		sun_light.light_color = sun_light.light_color.lerp(_target_palette["sun_color"], t)
@@ -640,7 +824,203 @@ func _update_atmosphere_transition(delta: float) -> void:
 		var cur_shallow: Color = wmat.get_shader_parameter(&"shallow_color")
 		var cur_sky: Color = wmat.get_shader_parameter(&"sky_reflection_color")
 		var cur_glint: Color = wmat.get_shader_parameter(&"sun_glint_color")
+		var cur_fog: Color = wmat.get_shader_parameter(&"fog_horizon_color")
 		wmat.set_shader_parameter(&"deep_color", cur_deep.lerp(_target_palette["water_deep"], t))
 		wmat.set_shader_parameter(&"shallow_color", cur_shallow.lerp(_target_palette["water_shallow"], t))
-		wmat.set_shader_parameter(&"sky_reflection_color", cur_sky.lerp(_target_palette["water_sky"], t))
+		wmat.set_shader_parameter(&"sky_reflection_color", cur_sky.lerp(target_water_sky, t))
 		wmat.set_shader_parameter(&"sun_glint_color", cur_glint.lerp(_target_palette["sun_color"], t))
+		wmat.set_shader_parameter(&"fog_horizon_color", cur_fog.lerp(target_fog_col, t))
+		if sun_light != null:
+			wmat.set_shader_parameter(&"sun_direction", sun_light.global_transform.basis.z.normalized())
+
+
+## Automatically loads `res://assets/hdri/dawn.hdr` into PanoramaSkyMaterial if present.
+func _try_load_custom_hdri(hdri_path: String = "res://assets/hdri/dawn.hdr") -> void:
+	if world_env == null or world_env.environment == null:
+		return
+	var hdr_tex := AssetLoaderUtil.load_hdr_texture(hdri_path)
+	if hdr_tex == null:
+		return
+
+	var pano := PanoramaSkyMaterial.new()
+	pano.panorama = hdr_tex
+	pano.energy_multiplier = float(_round_configs[0].get("hdri_energy", 0.85))
+	if world_env.environment.sky == null:
+		world_env.environment.sky = Sky.new()
+	world_env.environment.sky.sky_material = pano
+	world_env.environment.sky_custom_fov = 0.0
+	world_env.environment.ambient_light_sky_contribution = 0.78
+	world_env.environment.fog_depth_begin = 85.0
+	_hdri_horizon_color = _sample_hdri_horizon_color(hdr_tex)
+	_has_custom_hdri = true
+	_apply_hdri_rotation()
+
+
+func _apply_hdri_rotation() -> void:
+	if _has_custom_hdri and world_env != null and world_env.environment != null:
+		world_env.environment.sky_rotation = Vector3(0.0, deg_to_rad(hdri_yaw_degrees), 0.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (OS.get_name() in ["Windows", "macOS", "Linux"]):
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kev := event as InputEventKey
+		if kev.keycode == KEY_BRACKETLEFT:
+			hdri_yaw_degrees = wrapf(hdri_yaw_degrees - 15.0, 0.0, 360.0)
+			_apply_hdri_rotation()
+			print("HDRI Yaw (deg): %.1f" % hdri_yaw_degrees)
+			get_viewport().set_input_as_handled()
+		elif kev.keycode == KEY_BRACKETRIGHT:
+			hdri_yaw_degrees = wrapf(hdri_yaw_degrees + 15.0, 0.0, 360.0)
+			_apply_hdri_rotation()
+			print("HDRI Yaw (deg): %.1f" % hdri_yaw_degrees)
+			get_viewport().set_input_as_handled()
+
+
+func _sample_hdri_horizon_color(tex: Texture2D) -> Color:
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return Color(0.50, 0.44, 0.42)
+	if img.is_compressed():
+		if img.decompress() != OK:
+			return Color(0.50, 0.44, 0.42)
+	var w := img.get_width()
+	var h := img.get_height()
+	var hy := clampi(int(float(h) * 0.47), 0, maxi(0, h - 1))
+	var acc := Color(0.0, 0.0, 0.0, 1.0)
+	var samples := 16
+	for i in range(samples):
+		var hx := int((float(i) + 0.5) / float(samples) * float(w)) % maxi(1, w)
+		var px := img.get_pixel(hx, hy)
+		# Keep shoreline fog tint balanced olive-slate/sky tone rather than pure white.
+		acc.r += clampf(px.r * 0.78, 0.0, 0.75)
+		acc.g += clampf(px.g * 0.78, 0.0, 0.76)
+		acc.b += clampf(px.b * 0.78, 0.0, 0.76)
+	acc.r /= float(samples)
+	acc.g /= float(samples)
+	acc.b /= float(samples)
+	return acc
+
+
+## Automatically swaps optional environment `.glb` props (`boat.glb`, `hut.glb`, `tree.glb`) if present.
+func _try_swap_custom_environment_glbs(
+	boat_path: String = "res://assets/models/boat.glb",
+	hut_path: String = "res://assets/models/hut.glb",
+	tree_path: String = "res://assets/models/tree.glb"
+) -> void:
+	# 1. Optional player Boat GLB
+	if boat_root != null:
+		var custom_boat := AssetLoaderUtil.instantiate_glb(boat_path)
+		if custom_boat != null:
+			var old_geom := boat_root.get_node_or_null("BoatGeometry")
+			if old_geom != null:
+				old_geom.visible = false
+			var boat_anchor := Node3D.new()
+			boat_anchor.name = "CustomBoatGLB"
+			boat_root.add_child(boat_anchor)
+			boat_anchor.add_child(custom_boat)
+
+			var box := AssetLoaderUtil.compute_local_aabb(custom_boat)
+			if box.size.length_squared() > 0.0001:
+				var yaw_fix := _detect_boat_bow_yaw_to_neg_z(custom_boat, box)
+				boat_anchor.rotation.y = yaw_fix
+				var length_horiz := maxf(0.05, maxf(box.size.x, box.size.z))
+				var s := 4.2 / length_horiz
+				boat_anchor.scale = Vector3.ONE * s
+				var center := box.get_center()
+				var min_y := box.position.y
+				var rot_center := Basis(Vector3.UP, yaw_fix) * center
+				boat_anchor.position = Vector3(-rot_center.x * s, -0.22 - min_y * s, -0.35 - rot_center.z * s)
+
+	var props_parent := env_props if env_props != null else self
+
+	# 2. Optional Stilt Hut GLB (spawns ONLY if res://assets/models/hut.glb exists)
+	var custom_hut := AssetLoaderUtil.instantiate_glb(hut_path)
+	if custom_hut != null:
+		var hut_anchor := Node3D.new()
+		hut_anchor.name = "CustomHutGLB"
+		hut_anchor.position = Vector3(-19.5, 0.0, -34.0)
+		hut_anchor.rotation.y = deg_to_rad(18.0)
+		props_parent.add_child(hut_anchor)
+
+		var hut_norm := Node3D.new()
+		hut_norm.name = "NormalizedHut"
+		hut_anchor.add_child(hut_norm)
+		hut_norm.add_child(custom_hut)
+
+		var hbox := AssetLoaderUtil.compute_local_aabb(custom_hut)
+		if hbox.size.length_squared() > 0.0001:
+			var footprint := maxf(0.05, maxf(hbox.size.x, hbox.size.z))
+			var hs := 7.5 / footprint
+			hut_norm.scale = Vector3.ONE * hs
+			var hc := hbox.get_center()
+			hut_norm.position = Vector3(-hc.x * hs, -hbox.position.y * hs, -hc.z * hs)
+
+	# 3. Optional Shoreline Tree GLB (spawns ONLY if res://assets/models/tree.glb exists)
+	var tree_template := AssetLoaderUtil.instantiate_glb(tree_path)
+	if tree_template != null:
+		var tbox := AssetLoaderUtil.compute_local_aabb(tree_template)
+		var ts := 10.0 / maxf(0.1, tbox.size.y) if tbox.size.y > 0.01 else 1.0
+		var trees_holder := Node3D.new()
+		trees_holder.name = "CustomTreesGLB"
+		props_parent.add_child(trees_holder)
+
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4082027
+		var tree_count := 14
+		for i in range(tree_count):
+			var t_inst := tree_template if i == 0 else (tree_template.duplicate() as Node3D)
+			trees_holder.add_child(t_inst)
+			var px := lerpf(-66.0, 66.0, float(i) / float(tree_count - 1)) + rng.randf_range(-2.5, 2.5)
+			var pz := -rng.randf_range(46.0, 74.0)
+			if absf(px) < 14.0:
+				pz -= 16.0
+			var h_var := rng.randf_range(0.82, 1.32)
+			t_inst.scale = Vector3.ONE * (ts * h_var)
+			t_inst.rotation.y = rng.randf_range(0.0, TAU)
+			t_inst.position = Vector3(px, -tbox.position.y * ts * h_var, pz)
+
+
+## Detects the narrower tapered bow end of any boat GLB and returns a Y-rotation aiming the bow toward `-Z`.
+func _detect_boat_bow_yaw_to_neg_z(boat_root_node: Node3D, box: AABB) -> float:
+	var along_x := box.size.x > box.size.z
+	var min_main := box.position.x if along_x else box.position.z
+	var max_main := box.end.x if along_x else box.end.z
+	var span_main := maxf(0.001, max_main - min_main)
+	var lo_thresh := min_main + span_main * 0.25
+	var hi_thresh := max_main - span_main * 0.25
+
+	var lo_lat_max := 0.0
+	var hi_lat_max := 0.0
+	for m in boat_root_node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var xf := Transform3D.IDENTITY
+		var cur: Node = mi
+		while cur != null and cur != boat_root_node:
+			if cur is Node3D:
+				xf = (cur as Node3D).transform * xf
+			cur = cur.get_parent()
+		for surf in range(mi.mesh.get_surface_count()):
+			var mdt := MeshDataTool.new()
+			if mdt.create_from_surface(mi.mesh, surf) != OK:
+				continue
+			var step := maxi(1, mdt.get_vertex_count() / 600)
+			for vi in range(0, mdt.get_vertex_count(), step):
+				var v := xf * mdt.get_vertex(vi)
+				var main_coord := v.x if along_x else v.z
+				var lat_coord := absf(v.z) if along_x else absf(v.x)
+				if main_coord < lo_thresh:
+					lo_lat_max = maxf(lo_lat_max, lat_coord)
+				elif main_coord > hi_thresh:
+					hi_lat_max = maxf(hi_lat_max, lat_coord)
+
+	if lo_lat_max > 0.0 and hi_lat_max > 0.0:
+		if along_x:
+			return -PI * 0.5 if lo_lat_max < hi_lat_max else PI * 0.5
+		else:
+			return 0.0 if lo_lat_max <= hi_lat_max else PI
+
+	return PI * 0.5 if along_x else 0.0
