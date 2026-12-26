@@ -155,42 +155,52 @@ script = ExtResource("1_duck")
 
 [node name="Body" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(0.9, 0, 0, 0, 0.74, 0, 0, 0, 1.58, 0, 0, 0.05)
+cast_shadow = 0
 mesh = SubResource("SphereMesh_body")
 
 [node name="Chest" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(0.86, 0, 0, 0, 0.78, 0, 0, 0, 0.96, 0, 0.01, -0.18)
+cast_shadow = 0
 mesh = SubResource("SphereMesh_chest")
 
 [node name="Belly" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(0.88, 0, 0, 0, 0.65, 0, 0, 0, 1.45, 0, -0.055, 0.05)
+cast_shadow = 0
 mesh = SubResource("SphereMesh_belly")
 
 [node name="Tail" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.906308, -0.422618, 0, 0.422618, 0.906308, 0, 0.065, 0.45)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_tail")
 
 [node name="TailTrim" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0.035, 0.42)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_tail_white")
 
 [node name="NeckRing" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0.095, -0.37)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_neck_ring")
 
 [node name="NeckUpper" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 0.145, -0.43)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_neck_base")
 
 [node name="Head" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.12, 0, 0.21, -0.5)
+cast_shadow = 0
 mesh = SubResource("SphereMesh_head")
 
 [node name="Beak" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.185, -0.67)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_beak")
 
 [node name="BillTip" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.175, -0.775)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_bill_tip")
 
 [node name="LeftWingPivot" type="Node3D" parent="VisualRoot"]
@@ -198,14 +208,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.17, 0.075, -0.05)
 
 [node name="WingInner" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
 transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.21, 0, 0.03)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_inner")
 
 [node name="WingSpeculum" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
 transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.2, 0.008, 0.1)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_speculum")
 
 [node name="WingWhiteBar" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot"]
 transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, -0.21, 0.006, 0.155)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_white_bar")
 
 [node name="ElbowPivot" type="Node3D" parent="VisualRoot/LeftWingPivot"]
@@ -213,6 +226,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.41, 0, 0.05)
 
 [node name="WingOuter" type="MeshInstance3D" parent="VisualRoot/LeftWingPivot/ElbowPivot"]
 transform = Transform3D(0.939693, 0, -0.34202, 0, 1, 0, 0.34202, 0, 0.939693, -0.22, 0, 0.07)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_outer")
 
 [node name="RightWingPivot" type="Node3D" parent="VisualRoot"]
@@ -220,14 +234,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17, 0.075, -0.05)
 
 [node name="WingInner" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
 transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.21, 0, 0.03)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_inner")
 
 [node name="WingSpeculum" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
 transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.2, 0.008, 0.1)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_speculum")
 
 [node name="WingWhiteBar" type="MeshInstance3D" parent="VisualRoot/RightWingPivot"]
 transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 0.21, 0.006, 0.155)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_white_bar")
 
 [node name="ElbowPivot" type="Node3D" parent="VisualRoot/RightWingPivot"]
@@ -235,6 +252,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.41, 0, 0.05)
 
 [node name="WingOuter" type="MeshInstance3D" parent="VisualRoot/RightWingPivot/ElbowPivot"]
 transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, 0.22, 0, 0.07)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_wing_outer")
 
 [node name="Hitbox" type="Area3D" parent="."]
@@ -251,6 +269,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0.02)
 shape = SubResource("BoxShape3D_wings")
 
 [node name="DeathFeathers" type="CPUParticles3D" parent="."]
+cast_shadow = 0
 emitting = false
 amount = 26
 lifetime = 1.35

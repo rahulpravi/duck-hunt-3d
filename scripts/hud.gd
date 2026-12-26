@@ -31,6 +31,19 @@ const SPLASH_FILL_DURATION: float = 1.35
 const SPLASH_FADE_DURATION: float = 0.25
 
 const SPLASH_TIP := "Tilt phone to aim • Tap AIM for precision zoom • Tap Shells to reload"
+const POPUP_POOL_SIZE: int = 8
+const TICK_DIRS: Array[Vector2] = [
+	Vector2(-1.0, 0.0),
+	Vector2(1.0, 0.0),
+	Vector2(0.0, -1.0),
+	Vector2(0.0, 1.0),
+]
+const HIT_CORNERS: Array[Vector2] = [
+	Vector2(-1.0, -1.0),
+	Vector2(1.0, -1.0),
+	Vector2(-1.0, 1.0),
+	Vector2(1.0, 1.0),
+]
 
 # Gameplay HUD nodes
 @onready var gameplay_hud: Control = $GameplayHUD
@@ -138,7 +151,12 @@ var _banner_timer: float = 0.0
 var _is_reloading: bool = false
 var _reload_elapsed: float = 0.0
 var _duck_badges: Array[Panel] = []
+var _popup_pool: Array[Label] = []
 var _active_popups: Array[Dictionary] = []
+var _ammo_pulse_redraw_accum: float = 0.0
+
+@onready var _game_config: GameConfigManager = get_node_or_null("/root/GameConfig") as GameConfigManager
+@onready var _viewport_cache: Viewport = get_viewport()
 
 var _reticle_hip_radius: float = 48.0
 var _reticle_ads_radius: float = 26.0
@@ -160,12 +178,12 @@ func _ready() -> void:
 
 	_connect_custom_draws()
 	_connect_buttons()
+	_init_popup_pool()
 
-	var cfg := _get_game_config()
-	if cfg != null:
-		cfg.difficulty_changed.connect(func(_m: int) -> void: refresh_difficulty_ui())
-		cfg.scores_reset.connect(refresh_difficulty_ui)
-		cfg.settings_changed.connect(apply_touch_layout_settings)
+	if _game_config != null:
+		_game_config.difficulty_changed.connect(func(_m: int) -> void: refresh_difficulty_ui())
+		_game_config.scores_reset.connect(refresh_difficulty_ui)
+		_game_config.settings_changed.connect(apply_touch_layout_settings)
 
 	round_banner.visible = false
 	summary_backdrop.visible = false
@@ -300,8 +318,10 @@ func _process(delta: float) -> void:
 	_pulse_time += dt
 
 	var need_reticle_redraw := false
-	if _recoil_bloom > 0.001:
+	if _recoil_bloom > 0.004:
 		_recoil_bloom = lerpf(_recoil_bloom, 0.0, minf(1.0, dt * 11.0))
+		if _recoil_bloom <= 0.004:
+			_recoil_bloom = 0.0
 		need_reticle_redraw = true
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer = maxf(0.0, _hitmarker_timer - dt)
@@ -309,12 +329,17 @@ func _process(delta: float) -> void:
 	if need_reticle_redraw:
 		reticle.queue_redraw()
 
-	if _fire_press_flash > 0.001:
+	if _fire_press_flash > 0.004:
 		_fire_press_flash = maxf(0.0, _fire_press_flash - dt * 5.0)
+		if _fire_press_flash <= 0.004:
+			_fire_press_flash = 0.0
 		fire_visual.queue_redraw()
 
 	if (_shells_count < 2 and not _is_reloading) or _is_reloading:
-		ammo_glass.queue_redraw()
+		_ammo_pulse_redraw_accum += dt
+		if _ammo_pulse_redraw_accum >= 0.05:
+			_ammo_pulse_redraw_accum = 0.0
+			ammo_glass.queue_redraw()
 
 	if _is_reloading:
 		_reload_elapsed = minf(RELOAD_DURATION, _reload_elapsed + dt)
@@ -519,7 +544,7 @@ func is_pause_open() -> bool:
 
 
 func _get_game_config() -> GameConfigManager:
-	return get_node_or_null("/root/GameConfig") as GameConfigManager
+	return _game_config
 
 
 func _select_difficulty(mode: int) -> void:
@@ -588,8 +613,13 @@ func _style_mode_button(btn: Button, selected: bool) -> void:
 # ==============================================================================
 
 func set_ads_blend(blend: float) -> void:
-	if not is_equal_approx(_ads_blend, blend):
-		_ads_blend = clampf(blend, 0.0, 1.0)
+	var snapped := clampf(blend, 0.0, 1.0)
+	if snapped < 0.0005:
+		snapped = 0.0
+	elif snapped > 0.9995:
+		snapped = 1.0
+	if not is_equal_approx(_ads_blend, snapped):
+		_ads_blend = snapped
 		reticle.queue_redraw()
 
 
@@ -810,8 +840,21 @@ func hide_summary() -> void:
 	_set_touch_controls_interactive(true)
 
 
+func _init_popup_pool() -> void:
+	for i in range(POPUP_POOL_SIZE):
+		var label := Label.new()
+		label.visible = false
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.custom_minimum_size = Vector2(220.0, 56.0)
+		label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.07, 0.1, 0.95))
+		label.add_theme_constant_override(&"outline_size", 5)
+		popup_layer.add_child(label)
+		_popup_pool.append(label)
+
+
 func spawn_score_popup(camera: Camera3D, world_pos: Vector3, points: int, distance_m: float, bonus_tag: String) -> void:
-	var screen_size := get_viewport().get_visible_rect().size
+	var screen_size := _viewport_cache.get_visible_rect().size
 	var screen_pos := screen_size * 0.5
 	if camera != null and not camera.is_position_behind(world_pos):
 		screen_pos = camera.unproject_position(world_pos)
@@ -819,21 +862,25 @@ func spawn_score_popup(camera: Camera3D, world_pos: Vector3, points: int, distan
 	screen_pos.x = clampf(screen_pos.x, 120.0, screen_size.x - 120.0)
 	screen_pos.y = clampf(screen_pos.y, 90.0, screen_size.y - 130.0)
 
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var label: Label = null
+	if not _popup_pool.is_empty():
+		label = _popup_pool.pop_back() as Label
+	elif not _active_popups.is_empty():
+		# Recycle oldest active popup if pool is temporarily saturated.
+		var recycled: Dictionary = _active_popups.pop_front()
+		label = recycled["node"] as Label
+	if label == null:
+		return
+
 	var text := "+%d  (%dm)" % [points, int(roundf(distance_m))]
 	if not bonus_tag.is_empty():
 		text += "\n%s" % bonus_tag
 	label.text = text
 	label.add_theme_font_size_override(&"font_size", 24 if bonus_tag.is_empty() else 28)
 	label.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.28, 1.0) if bonus_tag.is_empty() else Color(1.0, 0.55, 0.18, 1.0))
-	label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.07, 0.1, 0.95))
-	label.add_theme_constant_override(&"outline_size", 5)
-
-	popup_layer.add_child(label)
 	label.position = screen_pos - Vector2(110.0, 24.0)
-	label.custom_minimum_size = Vector2(220.0, 56.0)
+	label.modulate.a = 1.0
+	label.visible = true
 
 	_active_popups.append({
 		"node": label,
@@ -855,7 +902,8 @@ func _update_floating_popups(delta: float) -> void:
 		item["elapsed"] = elapsed
 
 		if elapsed >= duration:
-			label.queue_free()
+			label.visible = false
+			_popup_pool.append(label)
 			_active_popups.remove_at(i)
 			continue
 
@@ -1114,13 +1162,7 @@ func _on_reticle_draw() -> void:
 
 	var tick_in := base_radius * (0.38 if _is_hard_precision else 0.52)
 	var tick_out := base_radius + (11.0 if _is_hard_precision else 9.0)
-	var tick_dirs: Array[Vector2] = [
-		Vector2(-1.0, 0.0),
-		Vector2(1.0, 0.0),
-		Vector2(0.0, -1.0),
-		Vector2(0.0, 1.0),
-	]
-	for t_dir in tick_dirs:
+	for t_dir in TICK_DIRS:
 		var p0 := center + t_dir * tick_in
 		var p1 := center + t_dir * tick_out
 		reticle.draw_line(p0, p1, outline_col, line_w + 3.2, true)
@@ -1138,7 +1180,6 @@ func _on_reticle_draw() -> void:
 		var hm_col := Color(1.0, 0.28, 0.18, hm_a)
 		var d1 := 8.0
 		var d2 := 19.0
-		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			var c_dir := corner as Vector2
+		for c_dir in HIT_CORNERS:
 			reticle.draw_line(center + c_dir * d2, center + c_dir * d1, hm_outline, 5.4, true)
 			reticle.draw_line(center + c_dir * d2, center + c_dir * d1, hm_col, 3.0, true)

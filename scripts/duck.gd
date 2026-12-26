@@ -56,6 +56,14 @@ var _is_ambient: bool = false
 var _has_custom_duck_glb: bool = false
 var _custom_anim_player: AnimationPlayer = null
 
+static var _glb_norm_cache: Dictionary = {}
+static var _glb_material_cache: Dictionary = {}
+
+
+static func clear_shared_caches() -> void:
+	_glb_norm_cache.clear()
+	_glb_material_cache.clear()
+
 
 func _ready() -> void:
 	add_to_group("ducks")
@@ -288,53 +296,59 @@ func _try_swap_custom_duck_glb(custom_path: String = "res://assets/models/duck.g
 			ap.advance(0.02)
 			_custom_anim_player = ap
 
-	# Measure active Skeleton3D pose (or fallback to mesh AABB) so animated beak faces -Z and wingspan is ~0.90m.
 	var span := 0.0
 	var center_offset := Vector3.ZERO
 	var yaw_fix := 0.0
-	var sk := custom_root.find_child("*", true, false)
-	var sk_node: Skeleton3D = null
-	for cand in custom_root.find_children("*", "Skeleton3D", true, false):
-		sk_node = cand as Skeleton3D
-		break
-	if sk_node != null and sk_node.get_bone_count() > 0:
-		var b_min := Vector3(1e6, 1e6, 1e6)
-		var b_max := Vector3(-1e6, -1e6, -1e6)
-		var head_z_sum := 0.0
-		var head_count := 0
-		var tail_z_sum := 0.0
-		var tail_count := 0
-		var hips_pos := Vector3.ZERO
-		var has_hips := false
-		for bi in range(sk_node.get_bone_count()):
-			var p := AssetLoaderUtil.bone_origin_in_ancestor(custom_root, sk_node, bi)
-			b_min = Vector3(minf(b_min.x, p.x), minf(b_min.y, p.y), minf(b_min.z, p.z))
-			b_max = Vector3(maxf(b_max.x, p.x), maxf(b_max.y, p.y), maxf(b_max.z, p.z))
-			var bn := sk_node.get_bone_name(bi).to_lower()
-			if "head" in bn or "beak" in bn or "bill" in bn:
-				head_z_sum += p.z
-				head_count += 1
-			elif "tail" in bn:
-				tail_z_sum += p.z
-				tail_count += 1
-			elif "hips" in bn or "pelvis" in bn:
-				hips_pos = p
-				has_hips = true
-		var b_size := b_max - b_min
-		span = maxf(b_size.x, b_size.z)
-		if head_count > 0 and tail_count > 0 and (head_z_sum / float(head_count)) > (tail_z_sum / float(tail_count)):
-			yaw_fix = PI
-		center_offset = hips_pos if has_hips else ((b_min + b_max) * 0.5)
+	if _glb_norm_cache.has(custom_path):
+		var nc: Dictionary = _glb_norm_cache[custom_path]
+		span = float(nc["span"])
+		center_offset = nc["center"]
+		yaw_fix = float(nc["yaw_fix"])
 	else:
-		var box := AssetLoaderUtil.compute_local_aabb(custom_root)
-		span = maxf(box.size.x, box.size.z)
-		center_offset = box.get_center()
+		var sk_node: Skeleton3D = null
+		for cand in custom_root.find_children("*", "Skeleton3D", true, false):
+			sk_node = cand as Skeleton3D
+			break
+		if sk_node != null and sk_node.get_bone_count() > 0:
+			var b_min := Vector3(1e6, 1e6, 1e6)
+			var b_max := Vector3(-1e6, -1e6, -1e6)
+			var head_z_sum := 0.0
+			var head_count := 0
+			var tail_z_sum := 0.0
+			var tail_count := 0
+			var hips_pos := Vector3.ZERO
+			var has_hips := false
+			for bi in range(sk_node.get_bone_count()):
+				var p := AssetLoaderUtil.bone_origin_in_ancestor(custom_root, sk_node, bi)
+				b_min = Vector3(minf(b_min.x, p.x), minf(b_min.y, p.y), minf(b_min.z, p.z))
+				b_max = Vector3(maxf(b_max.x, p.x), maxf(b_max.y, p.y), maxf(b_max.z, p.z))
+				var bn := sk_node.get_bone_name(bi).to_lower()
+				if "head" in bn or "beak" in bn or "bill" in bn:
+					head_z_sum += p.z
+					head_count += 1
+				elif "tail" in bn:
+					tail_z_sum += p.z
+					tail_count += 1
+				elif "hips" in bn or "pelvis" in bn:
+					hips_pos = p
+					has_hips = true
+			var b_size := b_max - b_min
+			span = maxf(b_size.x, b_size.z)
+			if head_count > 0 and tail_count > 0 and (head_z_sum / float(head_count)) > (tail_z_sum / float(tail_count)):
+				yaw_fix = PI
+			center_offset = hips_pos if has_hips else ((b_min + b_max) * 0.5)
+		else:
+			var box := AssetLoaderUtil.compute_local_aabb(custom_root)
+			span = maxf(box.size.x, box.size.z)
+			center_offset = box.get_center()
+		_glb_norm_cache[custom_path] = {"span": span, "center": center_offset, "yaw_fix": yaw_fix}
 
 	if span > 0.05:
 		var scale_factor := 1.20 / span
 		norm_pivot.rotation.y = yaw_fix
 		norm_pivot.scale = Vector3.ONE * scale_factor
-		var rot_center := Basis(Vector3.UP, yaw_fix) * center_offset
+		var rot_basis := Basis(Vector3.UP, yaw_fix)
+		var rot_center := rot_basis * center_offset
 		norm_pivot.position = -rot_center * scale_factor
 
 	_enhance_duck_materials(custom_root)
@@ -365,12 +379,24 @@ func _enhance_duck_materials(root_node: Node) -> void:
 		var mi := node as MeshInstance3D
 		if mi == null or mi.mesh == null:
 			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for s in range(mi.mesh.get_surface_count()):
 			var surf_mat := mi.get_active_material(s)
 			if surf_mat is BaseMaterial3D:
-				var mat := (surf_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-				mat.disable_fog = true
-				# Boost slight plumage saturation/dark contrast so ducks read sharply against sky.
-				mat.albedo_color = mat.albedo_color.darkened(0.06)
-				mat.roughness = clampf(mat.roughness, 0.35, 0.85)
-				mi.set_surface_override_material(s, mat)
+				var mat_id := surf_mat.get_instance_id()
+				var shared_mat: BaseMaterial3D
+				if _glb_material_cache.has(mat_id):
+					shared_mat = _glb_material_cache[mat_id] as BaseMaterial3D
+				else:
+					shared_mat = (surf_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					shared_mat.disable_fog = true
+					shared_mat.albedo_color = shared_mat.albedo_color.darkened(0.06)
+					shared_mat.roughness = clampf(shared_mat.roughness, 0.35, 0.85)
+					_glb_material_cache[mat_id] = shared_mat
+				mi.set_surface_override_material(s, shared_mat)
+
+
+## Pre-warms feather burst shader behind Splash so first mid-air hit has zero stutter.
+func prewarm_death_feathers() -> void:
+	if death_feathers != null:
+		death_feathers.emitting = true

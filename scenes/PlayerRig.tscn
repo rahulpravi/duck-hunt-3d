@@ -761,30 +761,37 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.037, -0.72)
 visible = false
 
 [node name="FlashCore" type="MeshInstance3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
+cast_shadow = 0
 mesh = SubResource("SphereMesh_flash_core")
 
 [node name="FlashCone" type="MeshInstance3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, 0, -0.11)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_flash_cone")
 
 [node name="FlashCrossA" type="MeshInstance3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
+cast_shadow = 0
 mesh = SubResource("BoxMesh_flash_spike")
 
 [node name="FlashCrossB" type="MeshInstance3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
 transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_flash_spike")
 
 [node name="FlashCrossC" type="MeshInstance3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
 transform = Transform3D(0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
 mesh = SubResource("BoxMesh_flash_spike")
 
 [node name="FlashLight" type="OmniLight3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint/MuzzleFlash"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, -0.08)
 light_color = Color(1, 0.72, 0.3, 1)
 light_energy = 0.0
+shadow_enabled = false
 omni_range = 8.5
 
 [node name="MuzzleSmoke" type="CPUParticles3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint"]
+cast_shadow = 0
 emitting = false
 amount = 16
 lifetime = 0.75
@@ -802,6 +809,7 @@ scale_amount_min = 0.55
 scale_amount_max = 1.7
 
 [node name="BarrelWisps" type="CPUParticles3D" parent="YawPivot/PitchPivot/ShotgunPivot/ShotgunRoot/BarrelPivot/MuzzlePoint"]
+cast_shadow = 0
 emitting = false
 amount = 12
 lifetime = 1.1

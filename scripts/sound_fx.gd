@@ -6,8 +6,30 @@ class_name ProceduralSoundBank
 
 const SAMPLE_RATE: int = 22050
 
+static var _cache: Dictionary = {}
+
+
+static func prewarm_all() -> void:
+	create_shotgun_blast()
+	create_hinge_open()
+	create_shell_eject()
+	create_shell_slide()
+	create_barrel_snap()
+	create_mechanical_click(1100.0, 55.0, 0.05, 0.28)
+	create_duck_quack()
+	create_wing_flap()
+	create_hit_chime()
+	create_water_splash()
+	create_lake_ambience()
+
+
+static func clear_cache() -> void:
+	_cache.clear()
+
 
 static func create_shotgun_blast() -> AudioStreamWAV:
+	if _cache.has(&"shotgun_blast"):
+		return _cache[&"shotgun_blast"] as AudioStreamWAV
 	var duration := 1.15
 	var samples := int(SAMPLE_RATE * duration)
 	var dry := PackedFloat32Array()
@@ -40,10 +62,14 @@ static func create_shotgun_blast() -> AudioStreamWAV:
 		echo_lp = lerpf(echo_lp, echo, 0.16)
 		_write_pcm16(data, i, clampf(s + echo_lp, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"shotgun_blast"] = wav
+	return wav
 
 
 static func create_hinge_open() -> AudioStreamWAV:
+	if _cache.has(&"hinge_open"):
+		return _cache[&"hinge_open"] as AudioStreamWAV
 	var duration := 0.15
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -56,10 +82,14 @@ static func create_hinge_open() -> AudioStreamWAV:
 		var click2 := (sin(TAU * 340.0 * t2) * 0.7 + randf_range(-0.3, 0.3)) * exp(-t2 * 28.0) * (1.0 if t >= 0.045 else 0.0)
 		_write_pcm16(data, i, clampf((click1 + click2) * 0.45, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"hinge_open"] = wav
+	return wav
 
 
 static func create_shell_eject() -> AudioStreamWAV:
+	if _cache.has(&"shell_eject"):
+		return _cache[&"shell_eject"] as AudioStreamWAV
 	var duration := 0.14
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -72,10 +102,14 @@ static func create_shell_eject() -> AudioStreamWAV:
 		var clink := sin(TAU * 1150.0 * t_clink) * exp(-t_clink * 40.0) * (0.6 if t >= 0.038 else 0.0)
 		_write_pcm16(data, i, clampf((pop + clink) * 0.36, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"shell_eject"] = wav
+	return wav
 
 
 static func create_shell_slide() -> AudioStreamWAV:
+	if _cache.has(&"shell_slide"):
+		return _cache[&"shell_slide"] as AudioStreamWAV
 	var duration := 0.18
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -91,10 +125,14 @@ static func create_shell_slide() -> AudioStreamWAV:
 		var seat := sin(TAU * 520.0 * t_seat) * exp(-t_seat * 44.0) * (0.7 if t >= 0.10 else 0.0)
 		_write_pcm16(data, i, clampf((scrape + seat) * 0.48, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"shell_slide"] = wav
+	return wav
 
 
 static func create_barrel_snap() -> AudioStreamWAV:
+	if _cache.has(&"barrel_snap"):
+		return _cache[&"barrel_snap"] as AudioStreamWAV
 	var duration := 0.17
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -107,10 +145,15 @@ static func create_barrel_snap() -> AudioStreamWAV:
 		var latch := randf_range(-1.0, 1.0) * exp(-t * 58.0) * 0.4
 		_write_pcm16(data, i, clampf((lock_thud * env + latch) * 0.58, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"barrel_snap"] = wav
+	return wav
 
 
 static func create_mechanical_click(base_freq: float, decay: float, duration: float, gain: float = 0.55) -> AudioStreamWAV:
+	var key := "click_%.1f_%.1f_%.3f_%.2f" % [base_freq, decay, duration, gain]
+	if _cache.has(key):
+		return _cache[key] as AudioStreamWAV
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
@@ -122,10 +165,14 @@ static func create_mechanical_click(base_freq: float, decay: float, duration: fl
 		var transient := randf_range(-1.0, 1.0) * exp(-t * decay * 2.5) * 0.35
 		_write_pcm16(data, i, clampf((tone * env + transient) * gain, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[key] = wav
+	return wav
 
 
 static func create_duck_quack() -> AudioStreamWAV:
+	if _cache.has(&"duck_quack"):
+		return _cache[&"duck_quack"] as AudioStreamWAV
 	var duration := 0.42
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -150,10 +197,14 @@ static func create_duck_quack() -> AudioStreamWAV:
 				s += nasal * env * 0.36
 		_write_pcm16(data, i, clampf(s, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"duck_quack"] = wav
+	return wav
 
 
 static func create_wing_flap() -> AudioStreamWAV:
+	if _cache.has(&"wing_flap"):
+		return _cache[&"wing_flap"] as AudioStreamWAV
 	var duration := 0.18
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -167,10 +218,14 @@ static func create_wing_flap() -> AudioStreamWAV:
 		lp = lerpf(lp, n, 0.14)
 		_write_pcm16(data, i, clampf(lp * env * 0.45, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"wing_flap"] = wav
+	return wav
 
 
 static func create_hit_chime() -> AudioStreamWAV:
+	if _cache.has(&"hit_chime"):
+		return _cache[&"hit_chime"] as AudioStreamWAV
 	var duration := 0.18
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -182,10 +237,14 @@ static func create_hit_chime() -> AudioStreamWAV:
 		var sig := sin(TAU * 880.0 * t) * 0.55 + sin(TAU * 1320.0 * t) * 0.35
 		_write_pcm16(data, i, clampf(sig * env * 0.42, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"hit_chime"] = wav
+	return wav
 
 
 static func create_water_splash() -> AudioStreamWAV:
+	if _cache.has(&"water_splash"):
+		return _cache[&"water_splash"] as AudioStreamWAV
 	var duration := 0.46
 	var samples := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -200,10 +259,14 @@ static func create_water_splash() -> AudioStreamWAV:
 		var plop := sin(TAU * (260.0 - 170.0 * minf(t * 4.2, 1.0)) * t) * exp(-t * 20.0) * 0.42
 		_write_pcm16(data, i, clampf((lp * env * 0.7 + plop) * 0.72, -1.0, 1.0))
 
-	return _build_wav(data)
+	var wav := _build_wav(data)
+	_cache[&"water_splash"] = wav
+	return wav
 
 
 static func create_lake_ambience() -> AudioStreamWAV:
+	if _cache.has(&"lake_ambience"):
+		return _cache[&"lake_ambience"] as AudioStreamWAV
 	var duration := 3.0
 	var samples := int(SAMPLE_RATE * duration)
 	var raw := PackedFloat32Array()
@@ -233,6 +296,7 @@ static func create_lake_ambience() -> AudioStreamWAV:
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
 	wav.loop_end = samples
+	_cache[&"lake_ambience"] = wav
 	return wav
 
 

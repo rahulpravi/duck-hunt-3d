@@ -76,15 +76,24 @@ var _water_impact_age: float = 10.0
 var _has_custom_hdri: bool = false
 var _hdri_horizon_color: Color = Color(0.56, 0.40, 0.32)
 
-var _audio_hit: AudioStreamPlayer
-var _audio_splash: AudioStreamPlayer
-var _audio_quack: AudioStreamPlayer
-var _audio_flap: AudioStreamPlayer
+const SFX_POOL_SIZE: int = 8
+const SPLASH_POOL_SIZE: int = 6
+
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _sfx_pool_idx: int = 0
 var _audio_ambience: AudioStreamPlayer
 var _sfx_hit: AudioStreamWAV
 var _sfx_splash: AudioStreamWAV
 var _sfx_quack: AudioStreamWAV
 var _sfx_flap: AudioStreamWAV
+
+var _splash_pool: Array[CPUParticles3D] = []
+var _splash_pool_idx: int = 0
+var _splash_shared_mesh: SphereMesh
+var _prewarm_duck: DuckController = null
+
+@onready var _game_config: GameConfigManager = get_node_or_null("/root/GameConfig") as GameConfigManager
+@onready var _viewport_cache: Viewport = get_viewport()
 
 # Crisp bright morning/dawn/dusk lighting & water palettes (Ravile daylight tuning).
 var _round_configs: Array[Dictionary] = [
@@ -187,46 +196,29 @@ func _ready() -> void:
 	_try_load_custom_hdri()
 	_try_swap_custom_environment_glbs()
 	_setup_audio()
+	_init_splash_pool()
 	_connect_signals()
 	_apply_palette_immediate(_round_configs[0])
 	_apply_graphics_settings()
 
-	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
-	if game_cfg != null:
-		game_cfg.settings_changed.connect(_apply_graphics_settings)
+	if _game_config != null:
+		_game_config.settings_changed.connect(_apply_graphics_settings)
 
 	call_deferred("_begin_app_boot")
 
 
 func _setup_audio() -> void:
+	ProceduralSoundBank.prewarm_all()
 	_sfx_hit = ProceduralSoundBank.create_hit_chime()
 	_sfx_splash = ProceduralSoundBank.create_water_splash()
 	_sfx_quack = ProceduralSoundBank.create_duck_quack()
 	_sfx_flap = ProceduralSoundBank.create_wing_flap()
 
-	_audio_hit = AudioStreamPlayer.new()
-	_audio_hit.stream = _sfx_hit
-	_audio_hit.bus = &"SFX"
-	_audio_hit.volume_db = -6.0
-	add_child(_audio_hit)
-
-	_audio_splash = AudioStreamPlayer.new()
-	_audio_splash.stream = _sfx_splash
-	_audio_splash.bus = &"SFX"
-	_audio_splash.volume_db = -6.5
-	add_child(_audio_splash)
-
-	_audio_quack = AudioStreamPlayer.new()
-	_audio_quack.stream = _sfx_quack
-	_audio_quack.bus = &"SFX"
-	_audio_quack.volume_db = -13.0
-	add_child(_audio_quack)
-
-	_audio_flap = AudioStreamPlayer.new()
-	_audio_flap.stream = _sfx_flap
-	_audio_flap.bus = &"SFX"
-	_audio_flap.volume_db = -14.0
-	add_child(_audio_flap)
+	for i in range(SFX_POOL_SIZE):
+		var sfx_player := AudioStreamPlayer.new()
+		sfx_player.bus = &"SFX"
+		add_child(sfx_player)
+		_sfx_pool.append(sfx_player)
 
 	_audio_ambience = AudioStreamPlayer.new()
 	_audio_ambience.stream = ProceduralSoundBank.create_lake_ambience()
@@ -236,11 +228,69 @@ func _setup_audio() -> void:
 	_audio_ambience.play()
 
 
+func _init_splash_pool() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.92, 0.96, 0.99, 0.78)
+	mat.roughness = 0.22
+
+	_splash_shared_mesh = SphereMesh.new()
+	_splash_shared_mesh.material = mat
+	_splash_shared_mesh.radius = 0.09
+	_splash_shared_mesh.height = 0.18
+	_splash_shared_mesh.radial_segments = 6
+	_splash_shared_mesh.rings = 4
+
+	for i in range(SPLASH_POOL_SIZE):
+		var splash := CPUParticles3D.new()
+		splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		splash.mesh = _splash_shared_mesh
+		splash.amount = 18
+		splash.lifetime = 0.78
+		splash.one_shot = true
+		splash.explosiveness = 0.95
+		splash.direction = Vector3(0.0, 1.0, 0.0)
+		splash.spread = 34.0
+		splash.gravity = Vector3(0.0, -14.5, 0.0)
+		splash.scale_amount_min = 0.65
+		splash.scale_amount_max = 1.65
+		splash.emitting = false
+		_splash_container.add_child(splash)
+		_splash_pool.append(splash)
+
+
+func _play_pooled_sfx(stream: AudioStreamWAV, vol_db: float, pitch: float = 1.0) -> void:
+	if stream == null or _sfx_pool.is_empty():
+		return
+	var chosen: AudioStreamPlayer = null
+	for i in range(_sfx_pool.size()):
+		var idx := (_sfx_pool_idx + i) % _sfx_pool.size()
+		if not _sfx_pool[idx].playing:
+			chosen = _sfx_pool[idx]
+			_sfx_pool_idx = (idx + 1) % _sfx_pool.size()
+			break
+	if chosen == null:
+		chosen = _sfx_pool[_sfx_pool_idx]
+		_sfx_pool_idx = (_sfx_pool_idx + 1) % _sfx_pool.size()
+	chosen.stream = stream
+	chosen.volume_db = vol_db
+	chosen.pitch_scale = pitch
+	chosen.play()
+
+
 func _exit_tree() -> void:
-	for player_node in [_audio_ambience, _audio_hit, _audio_splash, _audio_quack, _audio_flap]:
-		if player_node != null:
-			player_node.stop()
-			player_node.stream = null
+	OS.low_processor_usage_mode = false
+	_free_prewarm_duck()
+	if _audio_ambience != null:
+		_audio_ambience.stop()
+		_audio_ambience.stream = null
+	for sfx_player in _sfx_pool:
+		if sfx_player != null:
+			sfx_player.stop()
+			sfx_player.stream = null
+	_splash_shared_mesh = null
+	ProceduralSoundBank.clear_cache()
+	DuckController.clear_shared_caches()
 
 
 func _connect_signals() -> void:
@@ -291,6 +341,7 @@ func _connect_signals() -> void:
 
 
 func _begin_app_boot() -> void:
+	OS.low_processor_usage_mode = false
 	get_tree().paused = false
 	_clear_all_ducks()
 	_game_state = GameState.HOME
@@ -300,6 +351,16 @@ func _begin_app_boot() -> void:
 	if player != null:
 		player.set_controls_enabled(false)
 		player.reset_for_hunt()
+		player.prewarm_fx()
+
+	# Pre-warm water splash + duck GLB/feathers shaders while opaque Splash covers the screen.
+	_spawn_water_splash(Vector3(0.0, 0.0, -35.0), false)
+	_prewarm_duck = DUCK_SCENE.instantiate() as DuckController
+	if _prewarm_duck != null:
+		_prewarm_duck.scale = Vector3.ONE * 0.001
+		_ducks_container.add_child(_prewarm_duck)
+		_prewarm_duck.global_position = Vector3(0.0, 2.0, -12.0)
+		_prewarm_duck.prewarm_death_feathers()
 
 	_spawn_ambient_flock(3)
 	if hud != null:
@@ -309,8 +370,16 @@ func _begin_app_boot() -> void:
 		enter_home()
 
 
+func _free_prewarm_duck() -> void:
+	if is_instance_valid(_prewarm_duck):
+		_prewarm_duck.queue_free()
+	_prewarm_duck = null
+
+
 ## Enters the live animated 3D lake Home Screen with ambient ducks.
 func enter_home() -> void:
+	OS.low_processor_usage_mode = false
+	_free_prewarm_duck()
 	get_tree().paused = false
 	_clear_all_ducks()
 	_game_state = GameState.HOME
@@ -331,6 +400,8 @@ func enter_home() -> void:
 func advance_to_next_round() -> void:
 	if _current_round_idx + 1 >= _round_configs.size():
 		return
+	OS.low_processor_usage_mode = false
+	_free_prewarm_duck()
 	get_tree().paused = false
 	_clear_all_ducks()
 	_game_state = GameState.PLAYING
@@ -354,6 +425,8 @@ func advance_to_next_round() -> void:
 
 ## Transitions from Home Screen or Summary into Round 1 gameplay.
 func start_new_game() -> void:
+	OS.low_processor_usage_mode = false
+	_free_prewarm_duck()
 	get_tree().paused = false
 	_clear_all_ducks()
 	_game_state = GameState.PLAYING
@@ -382,6 +455,7 @@ func start_new_game() -> void:
 
 ## Retries the current failed round without resetting earlier completed rounds.
 func retry_current_round() -> void:
+	OS.low_processor_usage_mode = false
 	get_tree().paused = false
 	_clear_all_ducks()
 	_game_state = GameState.PLAYING
@@ -414,6 +488,7 @@ func pause_game() -> void:
 	if player != null:
 		player.set_controls_enabled(false)
 	get_tree().paused = true
+	OS.low_processor_usage_mode = true
 	if hud != null:
 		hud.show_pause_menu(_score)
 
@@ -421,6 +496,7 @@ func pause_game() -> void:
 func resume_game() -> void:
 	if _game_state != GameState.PAUSED:
 		return
+	OS.low_processor_usage_mode = false
 	get_tree().paused = false
 	_game_state = GameState.PLAYING
 	if hud != null:
@@ -456,8 +532,7 @@ func _start_round(round_idx: int) -> void:
 	_round_start_shots = _total_shots
 	_round_start_ducks_flown = _total_ducks_flown
 
-	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
-	var diff_cfg: Dictionary = game_cfg.get_difficulty_config() if game_cfg != null else {}
+	var diff_cfg: Dictionary = _game_config.get_difficulty_config() if _game_config != null else {}
 	_round_quota = mini(ducks_per_round, int(diff_cfg.get("round_quota", 6)))
 
 	_duck_statuses.clear()
@@ -561,8 +636,7 @@ func _on_ambient_duck_finished(duck: DuckController) -> void:
 
 func _spawn_next_wave() -> void:
 	var cfg: Dictionary = _round_configs[_current_round_idx]
-	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
-	var diff_cfg: Dictionary = game_cfg.get_difficulty_config() if game_cfg != null else {}
+	var diff_cfg: Dictionary = _game_config.get_difficulty_config() if _game_config != null else {}
 	var speed_mult := float(diff_cfg.get("speed_mult", 1.0))
 	var diff_score_mult := float(diff_cfg.get("score_mult", 1.0))
 	var dist_min := float(diff_cfg.get("distance_min", 24.0))
@@ -593,19 +667,13 @@ func _spawn_next_wave() -> void:
 		_active_ducks.append(duck)
 
 	_play_distant_quack(-6.5)
-	if _audio_flap != null:
-		_audio_flap.pitch_scale = randf_range(0.9, 1.15)
-		_audio_flap.play()
+	_play_pooled_sfx(_sfx_flap, -14.0, randf_range(0.9, 1.15))
 
 	_pending_wave_timer = inter_wave_delay
 
 
 func _play_distant_quack(vol_db: float) -> void:
-	if _audio_quack == null or _sfx_quack == null:
-		return
-	_audio_quack.volume_db = vol_db
-	_audio_quack.pitch_scale = randf_range(0.92, 1.12)
-	_audio_quack.play()
+	_play_pooled_sfx(_sfx_quack, vol_db, randf_range(0.92, 1.12))
 
 
 func _generate_curved_flight_path(slot_idx: int, wave_count: int, dist_min: float, dist_max: float) -> Dictionary:
@@ -679,9 +747,7 @@ func _on_duck_killed(duck: DuckController, base_points: int, distance_m: float, 
 		if hud != null:
 			hud.update_duck_status(idx, 1)
 
-	if _audio_hit != null:
-		_audio_hit.pitch_scale = 1.0 + minf(float(_multi_kill_count - 1) * 0.14, 0.35)
-		_audio_hit.play()
+	_play_pooled_sfx(_sfx_hit, -6.0, 1.0 + minf(float(_multi_kill_count - 1) * 0.14, 0.35))
 
 	if hud != null:
 		hud.update_round_quota(_round_hits, _round_quota)
@@ -735,7 +801,7 @@ func _check_round_completion() -> void:
 		return
 
 	var round_shots := _total_shots - _round_start_shots
-	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	var game_cfg := _game_config
 
 	# Enforce round target quota before advancing.
 	if _round_hits < _round_quota:
@@ -776,9 +842,8 @@ func _on_water_pellet_hit(world_pos: Vector3) -> void:
 
 
 func _spawn_water_splash(world_pos: Vector3, play_sound: bool) -> void:
-	if play_sound and _audio_splash != null:
-		_audio_splash.pitch_scale = randf_range(0.92, 1.08)
-		_audio_splash.play()
+	if play_sound:
+		_play_pooled_sfx(_sfx_splash, -6.5, randf_range(0.92, 1.08))
 
 	_water_impact_age = 0.0
 	if water_mesh != null and water_mesh.material_override is ShaderMaterial:
@@ -786,44 +851,23 @@ func _spawn_water_splash(world_pos: Vector3, play_sound: bool) -> void:
 		wmat.set_shader_parameter(&"impact_origin", world_pos)
 		wmat.set_shader_parameter(&"impact_age", 0.0)
 
-	var splash := CPUParticles3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.92, 0.96, 0.99, 0.78)
-	mat.roughness = 0.22
+	if _splash_pool.is_empty():
+		return
+	var splash := _splash_pool[_splash_pool_idx]
+	_splash_pool_idx = (_splash_pool_idx + 1) % _splash_pool.size()
+	if splash == null:
+		return
 
-	var mesh := SphereMesh.new()
-	mesh.material = mat
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 6
-	mesh.rings = 4
-
-	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
-	var is_low := game_cfg != null and game_cfg.quality_preset == GameConfigManager.QualityPreset.LOW
-
-	splash.mesh = mesh
-	splash.amount = (10 if play_sound else 5) if is_low else (22 if play_sound else 9)
+	var is_low := _game_config != null and _game_config.quality_preset == GameConfigManager.QualityPreset.LOW
+	var target_amt := (10 if play_sound else 5) if is_low else (22 if play_sound else 9)
+	if splash.amount != target_amt:
+		splash.amount = target_amt
 	splash.lifetime = 0.78 if play_sound else 0.55
-	splash.one_shot = true
-	splash.explosiveness = 0.95
-	splash.direction = Vector3(0.0, 1.0, 0.0)
-	splash.spread = 34.0
-	splash.gravity = Vector3(0.0, -14.5, 0.0)
 	splash.initial_velocity_min = 3.6 if play_sound else 2.2
 	splash.initial_velocity_max = 7.4 if play_sound else 4.0
-	splash.scale_amount_min = 0.65
-	splash.scale_amount_max = 1.65
-
-	_splash_container.add_child(splash)
 	splash.global_position = Vector3(world_pos.x, 0.08, world_pos.z)
+	splash.restart()
 	splash.emitting = true
-
-	var cleanup := get_tree().create_timer(1.1)
-	cleanup.timeout.connect(func() -> void:
-		if is_instance_valid(splash):
-			splash.queue_free()
-	)
 
 
 func _apply_palette_immediate(cfg: Dictionary) -> void:
@@ -950,16 +994,46 @@ func _apply_hdri_rotation() -> void:
 
 
 func _apply_graphics_settings() -> void:
-	var cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	var cfg := _game_config
 	if cfg == null:
 		return
 
+	if _viewport_cache != null:
+		_viewport_cache.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		if cfg.quality_preset == GameConfigManager.QualityPreset.LOW:
+			_viewport_cache.msaa_3d = Viewport.MSAA_DISABLED
+			_viewport_cache.scaling_3d_scale = 0.85
+		elif cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM:
+			_viewport_cache.msaa_3d = Viewport.MSAA_DISABLED
+			_viewport_cache.scaling_3d_scale = 1.0
+		else:
+			_viewport_cache.msaa_3d = Viewport.MSAA_2X
+			_viewport_cache.scaling_3d_scale = 1.0
+
 	if world_env != null and world_env.environment != null:
-		world_env.environment.tonemap_exposure = cfg.brightness_exposure
-		world_env.environment.glow_enabled = cfg.quality_preset != GameConfigManager.QualityPreset.LOW
+		var env := world_env.environment
+		env.tonemap_exposure = cfg.brightness_exposure
+		if cfg.quality_preset == GameConfigManager.QualityPreset.LOW:
+			env.glow_enabled = false
+		elif cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM:
+			env.glow_enabled = true
+			env.glow_intensity = 0.14
+			env.glow_bloom = 0.02
+		else:
+			env.glow_enabled = true
+			env.glow_intensity = 0.20
+			env.glow_bloom = 0.04
 
 	if sun_light != null:
-		sun_light.shadow_enabled = cfg.quality_preset != GameConfigManager.QualityPreset.LOW
+		if cfg.quality_preset == GameConfigManager.QualityPreset.LOW:
+			sun_light.shadow_enabled = false
+			RenderingServer.directional_shadow_atlas_set_size(512, false)
+		elif cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM:
+			sun_light.shadow_enabled = true
+			RenderingServer.directional_shadow_atlas_set_size(1024, false)
+		else:
+			sun_light.shadow_enabled = true
+			RenderingServer.directional_shadow_atlas_set_size(2048, false)
 
 	if water_mesh != null and water_mesh.material_override is ShaderMaterial:
 		var wmat := water_mesh.material_override as ShaderMaterial

@@ -123,7 +123,11 @@ var _cam_kick_pitch: float = 0.0
 var _cam_kick_pitch_vel: float = 0.0
 
 var _audio_shot: AudioStreamPlayer
-var _audio_mech: AudioStreamPlayer
+var _mech_audio_pool: Array[AudioStreamPlayer] = []
+var _mech_pool_idx: int = 0
+var _pellet_ray_query: PhysicsRayQueryParameters3D
+var _prewarm_frames_left: int = 0
+@onready var _game_config: GameConfigManager = get_node_or_null("/root/GameConfig") as GameConfigManager
 var _sfx_blast: AudioStreamWAV
 var _sfx_open: AudioStreamWAV
 var _sfx_eject: AudioStreamWAV
@@ -136,6 +140,11 @@ func _ready() -> void:
 	_pitch_rad = deg_to_rad(default_pitch_deg)
 	_apply_aim_transforms()
 
+	_pellet_ray_query = PhysicsRayQueryParameters3D.new()
+	_pellet_ray_query.collision_mask = 3
+	_pellet_ray_query.collide_with_areas = true
+	_pellet_ray_query.collide_with_bodies = true
+
 	camera.fov = hip_fov
 	shotgun_pivot.position = hip_gun_pos
 	muzzle_flash.visible = false
@@ -146,10 +155,9 @@ func _ready() -> void:
 	anim_player.animation_finished.connect(_on_reload_animation_finished)
 
 	_is_desktop = not DisplayServer.is_touchscreen_available() and OS.get_name() in ["Windows", "macOS", "Linux"]
-	var cfg := _get_game_config()
-	if cfg != null:
-		cfg.settings_changed.connect(sync_from_config)
-		cfg.difficulty_changed.connect(func(_mode: int) -> void: sync_from_config())
+	if _game_config != null:
+		_game_config.settings_changed.connect(sync_from_config)
+		_game_config.difficulty_changed.connect(func(_mode: int) -> void: sync_from_config())
 		sync_from_config()
 
 	set_controls_enabled(false)
@@ -157,13 +165,21 @@ func _ready() -> void:
 	ads_changed.emit(_ads_enabled)
 
 
-func _get_game_config() -> GameConfigManager:
-	return get_node_or_null("/root/GameConfig") as GameConfigManager
+## Pre-warms muzzle flash, smoke particles, and shell shaders invisibly behind Splash.
+func prewarm_fx() -> void:
+	_prewarm_frames_left = 3
+	muzzle_flash.visible = true
+	muzzle_flash.scale = Vector3.ONE * 0.001
+	muzzle_light.light_energy = 0.01
+	muzzle_smoke.restart()
+	muzzle_smoke.emitting = true
+	barrel_wisps.emitting = true
+	_set_custom_shells_pose(true, _custom_shell_a_rest, _custom_shell_b_rest, Vector3.ZERO, Vector3.ZERO)
 
 
 ## Syncs gyro sensitivity, invert toggles, and difficulty cone spread from GameConfig.
 func sync_from_config() -> void:
-	var cfg := _get_game_config()
+	var cfg := _game_config
 	if cfg == null:
 		return
 	gyro_sensitivity = cfg.gyro_sensitivity
@@ -242,19 +258,22 @@ func _setup_audio() -> void:
 	_audio_shot.volume_db = -3.0
 	add_child(_audio_shot)
 
-	_audio_mech = AudioStreamPlayer.new()
-	_audio_mech.bus = &"SFX"
-	_audio_mech.volume_db = -5.0
-	add_child(_audio_mech)
+	for i in range(3):
+		var mech_p := AudioStreamPlayer.new()
+		mech_p.bus = &"SFX"
+		mech_p.volume_db = -5.0
+		add_child(mech_p)
+		_mech_audio_pool.append(mech_p)
 
 
 func _exit_tree() -> void:
 	if _audio_shot != null:
 		_audio_shot.stop()
 		_audio_shot.stream = null
-	if _audio_mech != null:
-		_audio_mech.stop()
-		_audio_mech.stream = null
+	for mech_p in _mech_audio_pool:
+		if mech_p != null:
+			mech_p.stop()
+			mech_p.stream = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -299,6 +318,16 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_idle_sway_time += dt
 	_fire_timer = maxf(0.0, _fire_timer - dt)
+
+	if _prewarm_frames_left > 0:
+		_prewarm_frames_left -= 1
+		if _prewarm_frames_left <= 0:
+			muzzle_flash.visible = false
+			muzzle_flash.scale = Vector3.ONE
+			muzzle_light.light_energy = 0.0
+			muzzle_smoke.emitting = false
+			barrel_wisps.emitting = false
+			_set_custom_shells_pose(false, _custom_shell_a_rest, _custom_shell_b_rest, Vector3.ZERO, Vector3.ZERO)
 
 	if _controls_enabled:
 		_update_gyroscope(dt)
@@ -685,11 +714,10 @@ func _fire_pellet_cone_raycast() -> int:
 			offset_y = sin(angle) * radius
 
 		var dir := (forward + right * offset_x + up * offset_y).normalized()
-		var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_shot_range, 3)
-		query.collide_with_areas = true
-		query.collide_with_bodies = true
+		_pellet_ray_query.from = origin
+		_pellet_ray_query.to = origin + dir * max_shot_range
 
-		var result := space_state.intersect_ray(query)
+		var result := space_state.intersect_ray(_pellet_ray_query)
 		if result.is_empty():
 			continue
 
@@ -768,11 +796,13 @@ func get_ads_blend() -> float:
 
 
 func _play_mech(stream: AudioStreamWAV) -> void:
-	if _audio_mech == null or stream == null:
+	if _mech_audio_pool.is_empty() or stream == null:
 		return
-	_audio_mech.stream = stream
-	_audio_mech.pitch_scale = randf_range(0.96, 1.04)
-	_audio_mech.play()
+	var p := _mech_audio_pool[_mech_pool_idx]
+	_mech_pool_idx = (_mech_pool_idx + 1) % _mech_audio_pool.size()
+	p.stream = stream
+	p.pitch_scale = randf_range(0.96, 1.04)
+	p.play()
 
 
 ## Automatically swaps placeholder meshes if `res://assets/models/shotgun.glb` is present.
