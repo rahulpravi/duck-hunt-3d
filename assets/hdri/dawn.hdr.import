@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1qmcjqc2tcq5"
-path="res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.ctex"
+path.bptc="res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.bptc.ctex"
+path.astc="res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/hdri/dawn.hdr"
-dest_files=["res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.ctex"]
+dest_files=["res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.bptc.ctex", "res://.godot/imported/dawn.hdr-08740f0c5b94e54c81c5615f680eab49.astc.ctex"]
 
 [params]
 
