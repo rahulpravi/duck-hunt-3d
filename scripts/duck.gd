@@ -62,6 +62,11 @@ func _ready() -> void:
 	hitbox.set_meta("duck", self)
 	_flap_phase = randf_range(0.0, TAU)
 	_phase_offset = randf_range(0.0, TAU)
+	var cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	if cfg != null and death_feathers != null:
+		var target_feathers := 10 if cfg.quality_preset == GameConfigManager.QualityPreset.LOW else (18 if cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM else 26)
+		if death_feathers.amount != target_feathers:
+			death_feathers.amount = target_feathers
 	_try_swap_custom_duck_glb()
 
 

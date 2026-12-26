@@ -1,6 +1,7 @@
 extends CanvasLayer
 class_name GameHUD
 
+signal splash_finished()
 signal fire_pressed()
 signal ads_toggled()
 signal reload_pressed()
@@ -9,13 +10,27 @@ signal pause_pressed()
 signal play_pressed()
 signal play_again_pressed()
 signal retry_round_pressed()
+signal next_round_pressed()
+signal restart_round_pressed()
 signal resume_pressed()
 signal home_pressed()
+signal exit_pressed()
+
+const APP_VERSION := "v1.0.0"
+const DEVELOPER_NAME := "Rahul PR"
+const STUDIO_NAME := "codeDuck"
+const GITHUB_URL := "https://github.com/rahulpravi"
+const BUY_ME_A_COFFEE_URL := "https://buymeacoffee.com/YOUR_USERNAME"
+const FEEDBACK_URL := "https://github.com/rahulpravi/duck-hunt-3d/issues"
 
 const GLASS_FILL := Color(0.039, 0.082, 0.141, 0.78)
 const CYAN_GLOW := Color(0.22, 0.74, 0.97, 1.0)
 const RED_GLOW := Color(1.0, 0.18, 0.18, 1.0)
 const RELOAD_DURATION: float = 1.4
+const SPLASH_FILL_DURATION: float = 1.35
+const SPLASH_FADE_DURATION: float = 0.25
+
+const SPLASH_TIP := "Tilt phone to aim • Tap AIM for precision zoom • Tap Shells to reload"
 
 # Gameplay HUD nodes
 @onready var gameplay_hud: Control = $GameplayHUD
@@ -32,20 +47,24 @@ const RELOAD_DURATION: float = 1.4
 @onready var round_title_label: Label = $GameplayHUD/TopCenterPanel/VBox/RoundTitleLabel
 @onready var duck_tracker_row: HBoxContainer = $GameplayHUD/TopCenterPanel/VBox/DuckTrackerRow
 
+@onready var top_right_bar: HBoxContainer = $GameplayHUD/TopRightBar
 @onready var recenter_button: Button = $GameplayHUD/TopRightBar/RecenterButton
 @onready var recenter_visual: Control = $GameplayHUD/TopRightBar/RecenterButton/Visual
 @onready var pause_button: Button = $GameplayHUD/TopRightBar/PauseButton
 @onready var pause_visual: Control = $GameplayHUD/TopRightBar/PauseButton/Visual
 
+@onready var bottom_left_controls: Control = $GameplayHUD/BottomLeftControls
 @onready var ads_button: Button = $GameplayHUD/BottomLeftControls/AdsButton
 @onready var ads_visual: Control = $GameplayHUD/BottomLeftControls/AdsButton/Visual
 
+@onready var ammo_panel: Control = $GameplayHUD/AmmoPanel
 @onready var ammo_glass: Control = $GameplayHUD/AmmoPanel/GlassDraw
 @onready var shells_canvas: Control = $GameplayHUD/AmmoPanel/ShellsCanvas
 @onready var ammo_status_label: Label = $GameplayHUD/AmmoPanel/AmmoStatusLabel
 @onready var reload_bar: ProgressBar = $GameplayHUD/AmmoPanel/ReloadBar
 @onready var reload_button: Button = $GameplayHUD/AmmoPanel/ReloadButton
 
+@onready var bottom_right_controls: Control = $GameplayHUD/BottomRightControls
 @onready var fire_button: Button = $GameplayHUD/BottomRightControls/FireButton
 @onready var fire_visual: Control = $GameplayHUD/BottomRightControls/FireButton/Visual
 
@@ -53,40 +72,60 @@ const RELOAD_DURATION: float = 1.4
 @onready var round_banner_title: Label = $GameplayHUD/RoundBanner/Margin/VBox/BannerTitle
 @onready var round_banner_sub: Label = $GameplayHUD/RoundBanner/Margin/VBox/BannerSubtitle
 
+# Result Screen nodes
+@onready var summary_backdrop: Panel = $GameplayHUD/SummaryBackdrop
 @onready var summary_panel: PanelContainer = $GameplayHUD/SummaryPanel
 @onready var summary_title: Label = $GameplayHUD/SummaryPanel/Margin/VBox/SummaryTitle
+@onready var new_best_badge: PanelContainer = $GameplayHUD/SummaryPanel/Margin/VBox/NewBestBadge
+@onready var result_stars_canvas: Control = $GameplayHUD/SummaryPanel/Margin/VBox/StarsCanvas
 @onready var summary_stats_label: Label = $GameplayHUD/SummaryPanel/Margin/VBox/StatsLabel
+@onready var next_round_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/NextRoundButton
 @onready var retry_round_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/RetryRoundButton
 @onready var play_again_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/PlayAgainButton
 @onready var summary_home_button: Button = $GameplayHUD/SummaryPanel/Margin/VBox/ButtonsRow/SummaryHomeButton
 
+# Splash Screen nodes
+@onready var splash_overlay: Control = $SplashOverlay
+@onready var splash_progress_bar: ProgressBar = $SplashOverlay/Center/VBox/SplashProgressBar
+@onready var splash_tip_label: Label = $SplashOverlay/Center/VBox/SplashTipLabel
+
 # Home Screen nodes
 @onready var home_overlay: Control = $HomeOverlay
 @onready var desktop_hint_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/DesktopHintLabel
-@onready var home_best_score_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/BestScoreLabel
 @onready var easy_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/EasyButton
 @onready var normal_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/NormalButton
 @onready var hard_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/HardButton
+@onready var easy_best_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/EasyButton/Margin/VBox/BestLabel
+@onready var normal_best_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/NormalButton/Margin/VBox/BestLabel
+@onready var hard_best_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/HardButton/Margin/VBox/BestLabel
+@onready var easy_stars_canvas: Control = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/EasyButton/Margin/VBox/StarsCanvas
+@onready var normal_stars_canvas: Control = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/NormalButton/Margin/VBox/StarsCanvas
+@onready var hard_stars_canvas: Control = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeRow/HardButton/Margin/VBox/StarsCanvas
 @onready var mode_desc_label: Label = $HomeOverlay/Center/HomeCard/Margin/VBox/ModeDescLabel
 @onready var home_play_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow/PlayButton
 @onready var home_settings_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow/HomeSettingsButton
+@onready var home_help_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow/HelpButton
+@onready var home_exit_button: Button = $HomeOverlay/Center/HomeCard/Margin/VBox/ActionRow/ExitButton
+
+# Tutorial Overlay nodes
+@onready var tutorial_overlay: Control = $TutorialOverlay
+@onready var tut_gyro_icon: Control = $TutorialOverlay/Center/TutorialCard/Margin/VBox/CardsGrid/GyroTile/Margin/HBox/Icon
+@onready var tut_aim_icon: Control = $TutorialOverlay/Center/TutorialCard/Margin/VBox/CardsGrid/AimTile/Margin/HBox/Icon
+@onready var tut_fire_icon: Control = $TutorialOverlay/Center/TutorialCard/Margin/VBox/CardsGrid/FireTile/Margin/HBox/Icon
+@onready var tut_reload_icon: Control = $TutorialOverlay/Center/TutorialCard/Margin/VBox/CardsGrid/ReloadTile/Margin/HBox/Icon
+@onready var tutorial_skip_button: Button = $TutorialOverlay/Center/TutorialCard/Margin/VBox/ButtonsRow/TutorialSkipButton
+@onready var tutorial_start_button: Button = $TutorialOverlay/Center/TutorialCard/Margin/VBox/ButtonsRow/TutorialStartButton
 
 # Pause Overlay nodes
 @onready var pause_overlay: Control = $PauseOverlay
 @onready var pause_info_label: Label = $PauseOverlay/Center/PauseCard/Margin/VBox/PauseInfoLabel
 @onready var pause_resume_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/ResumeButton
+@onready var pause_restart_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/RestartRoundButton
 @onready var pause_settings_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/PauseSettingsButton
 @onready var pause_home_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/PauseHomeButton
 
-# Settings Overlay nodes
-@onready var settings_overlay: Control = $SettingsOverlay
-@onready var sensitivity_value_label: Label = $SettingsOverlay/Center/SettingsCard/Margin/VBox/SensHeader/SensValueLabel
-@onready var sensitivity_slider: HSlider = $SettingsOverlay/Center/SettingsCard/Margin/VBox/SensitivitySlider
-@onready var invert_x_check: CheckButton = $SettingsOverlay/Center/SettingsCard/Margin/VBox/InvertXCheck
-@onready var invert_y_check: CheckButton = $SettingsOverlay/Center/SettingsCard/Margin/VBox/InvertYCheck
-@onready var settings_back_button: Button = $SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow/BackButton
-@onready var settings_resume_button: Button = $SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow/SettingsResumeButton
-@onready var settings_home_button: Button = $SettingsOverlay/Center/SettingsCard/Margin/VBox/ButtonsRow/SettingsHomeButton
+# Settings Overlay (managed by SettingsPanelController)
+@onready var settings_overlay: SettingsPanelController = $SettingsOverlay as SettingsPanelController
 
 var _ads_blend: float = 0.0
 var _ads_active: bool = false
@@ -105,13 +144,49 @@ var _reticle_hip_radius: float = 48.0
 var _reticle_ads_radius: float = 26.0
 var _is_hard_precision: bool = false
 var _settings_opened_from_pause: bool = false
-var _syncing_ui: bool = false
+var _tutorial_opened_from_play: bool = false
+var _result_stars_count: int = 0
 var _round_header_prefix: String = "R1 • DAWN • FAJAR"
+
+var _splash_active: bool = false
+var _splash_elapsed: float = 0.0
+var _splash_fading: bool = false
+var _splash_fade_elapsed: float = 0.0
+var _last_opened_url: String = ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+	_connect_custom_draws()
+	_connect_buttons()
+
+	var cfg := _get_game_config()
+	if cfg != null:
+		cfg.difficulty_changed.connect(func(_m: int) -> void: refresh_difficulty_ui())
+		cfg.scores_reset.connect(refresh_difficulty_ui)
+		cfg.settings_changed.connect(apply_touch_layout_settings)
+
+	round_banner.visible = false
+	summary_backdrop.visible = false
+	summary_panel.visible = false
+	reload_bar.visible = false
+	tutorial_overlay.visible = false
+	splash_overlay.visible = false
+
+	var is_pc := GameConfigManager.is_pc_platform()
+	desktop_hint_label.visible = is_pc
+	home_exit_button.visible = is_pc
+
+	refresh_difficulty_ui()
+	apply_touch_layout_settings()
+	set_ammo(2)
+	set_ads_state(false)
+	update_score(0, 0, 0, 0)
+	start_splash_sequence()
+
+
+func _connect_custom_draws() -> void:
 	reticle.draw.connect(_on_reticle_draw)
 	top_left_glass.draw.connect(_on_draw_top_left_glass)
 	trophy_icon.draw.connect(_on_draw_trophy_icon)
@@ -123,6 +198,32 @@ func _ready() -> void:
 	shells_canvas.draw.connect(_on_draw_shells_icons)
 	fire_visual.draw.connect(_on_draw_fire_btn)
 
+	result_stars_canvas.draw.connect(func() -> void:
+		UIThemeHelper.draw_star_row(result_stars_canvas, _result_stars_count, 16.0, 44.0)
+	)
+	easy_stars_canvas.draw.connect(func() -> void:
+		var c := _get_game_config()
+		var st := c.get_best_stars(GameConfigManager.DifficultyMode.EASY) if c != null else 0
+		UIThemeHelper.draw_star_row(easy_stars_canvas, st, 8.5, 22.0)
+	)
+	normal_stars_canvas.draw.connect(func() -> void:
+		var c := _get_game_config()
+		var st := c.get_best_stars(GameConfigManager.DifficultyMode.NORMAL) if c != null else 0
+		UIThemeHelper.draw_star_row(normal_stars_canvas, st, 8.5, 22.0)
+	)
+	hard_stars_canvas.draw.connect(func() -> void:
+		var c := _get_game_config()
+		var st := c.get_best_stars(GameConfigManager.DifficultyMode.HARD) if c != null else 0
+		UIThemeHelper.draw_star_row(hard_stars_canvas, st, 8.5, 22.0)
+	)
+
+	tut_gyro_icon.draw.connect(_on_draw_tut_gyro)
+	tut_aim_icon.draw.connect(_on_draw_tut_aim)
+	tut_fire_icon.draw.connect(_on_draw_tut_fire)
+	tut_reload_icon.draw.connect(_on_draw_tut_reload)
+
+
+func _connect_buttons() -> void:
 	# In-game touch controls
 	fire_button.button_down.connect(func() -> void:
 		_fire_press_flash = 1.0
@@ -133,53 +234,50 @@ func _ready() -> void:
 	reload_button.button_down.connect(func() -> void: reload_pressed.emit())
 	recenter_button.button_down.connect(func() -> void: recenter_pressed.emit())
 	pause_button.pressed.connect(func() -> void: pause_pressed.emit())
-	retry_round_button.pressed.connect(func() -> void: retry_round_pressed.emit())
-	play_again_button.pressed.connect(func() -> void: play_again_pressed.emit())
-	summary_home_button.pressed.connect(func() -> void: home_pressed.emit())
 
 	_wire_secondary_touch(fire_button, fire_pressed)
 	_wire_secondary_touch(ads_button, ads_toggled)
 	_wire_secondary_touch(reload_button, reload_pressed)
 	_wire_secondary_touch(recenter_button, recenter_pressed)
 
+	# Result Screen buttons
+	next_round_button.pressed.connect(func() -> void: next_round_pressed.emit())
+	retry_round_button.pressed.connect(func() -> void: retry_round_pressed.emit())
+	play_again_button.pressed.connect(func() -> void: play_again_pressed.emit())
+	summary_home_button.pressed.connect(func() -> void: home_pressed.emit())
+
 	# Home Screen controls
 	easy_button.pressed.connect(func() -> void: _select_difficulty(GameConfigManager.DifficultyMode.EASY))
 	normal_button.pressed.connect(func() -> void: _select_difficulty(GameConfigManager.DifficultyMode.NORMAL))
 	hard_button.pressed.connect(func() -> void: _select_difficulty(GameConfigManager.DifficultyMode.HARD))
-	home_play_button.pressed.connect(func() -> void: play_pressed.emit())
+	home_play_button.pressed.connect(_on_home_play_pressed)
 	home_settings_button.pressed.connect(func() -> void: open_settings(false))
+	home_help_button.pressed.connect(func() -> void: open_tutorial(false))
+	home_exit_button.pressed.connect(func() -> void: exit_pressed.emit())
+
+	# Tutorial buttons
+	tutorial_skip_button.pressed.connect(_on_tutorial_skip)
+	tutorial_start_button.pressed.connect(_on_tutorial_start_hunt)
+
+	# Splash fast-skip on tap/click
+	splash_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if _splash_active and not _splash_fading and ((ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed)):
+			_begin_splash_fade()
+			splash_overlay.accept_event()
+	)
 
 	# Pause Menu controls
 	pause_resume_button.pressed.connect(func() -> void: resume_pressed.emit())
+	pause_restart_button.pressed.connect(func() -> void: restart_round_pressed.emit())
 	pause_settings_button.pressed.connect(func() -> void: open_settings(true))
 	pause_home_button.pressed.connect(func() -> void: home_pressed.emit())
 
-	# Settings controls
-	sensitivity_slider.value_changed.connect(_on_sensitivity_changed)
-	invert_x_check.toggled.connect(_on_invert_x_toggled)
-	invert_y_check.toggled.connect(_on_invert_y_toggled)
-	settings_back_button.pressed.connect(_on_settings_back)
-	settings_resume_button.pressed.connect(func() -> void: resume_pressed.emit())
-	settings_home_button.pressed.connect(func() -> void: home_pressed.emit())
-
-	var cfg := _get_game_config()
-	if cfg != null:
-		cfg.difficulty_changed.connect(func(_m: int) -> void: refresh_difficulty_ui())
-		cfg.settings_changed.connect(refresh_settings_ui)
-
-	round_banner.visible = false
-	summary_panel.visible = false
-	reload_bar.visible = false
-
-	var is_desktop := not DisplayServer.is_touchscreen_available() and OS.get_name() in ["Windows", "macOS", "Linux"]
-	desktop_hint_label.visible = is_desktop
-
-	refresh_difficulty_ui()
-	refresh_settings_ui()
-	set_ammo(2)
-	set_ads_state(false)
-	update_score(0, 0, 0, 0)
-	show_home_screen()
+	# 4-Tab Settings callbacks
+	if settings_overlay != null:
+		settings_overlay.back_requested.connect(_on_settings_back)
+		settings_overlay.resume_requested.connect(func() -> void: resume_pressed.emit())
+		settings_overlay.home_requested.connect(func() -> void: home_pressed.emit())
+		settings_overlay.external_link_requested.connect(open_external_url)
 
 
 func _wire_secondary_touch(btn: Button, sig: Signal) -> void:
@@ -191,10 +289,14 @@ func _wire_secondary_touch(btn: Button, sig: Signal) -> void:
 
 
 func _process(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+
+	if _splash_active:
+		_update_splash(dt)
+
 	if get_tree().paused:
 		return
 
-	var dt := minf(delta, 0.05)
 	_pulse_time += dt
 
 	var need_reticle_redraw := false
@@ -226,23 +328,151 @@ func _process(delta: float) -> void:
 	_update_floating_popups(dt)
 
 
-func show_home_screen() -> void:
+# ==============================================================================
+# Screen Navigation: Splash / Home / Tutorial / Gameplay / Pause / Settings / Result
+# ==============================================================================
+
+func open_external_url(url: String) -> void:
+	_last_opened_url = url
+	if not url.is_empty() and DisplayServer.get_name() != "headless":
+		OS.shell_open(url)
+
+
+func start_splash_sequence() -> void:
 	gameplay_hud.visible = false
 	pause_overlay.visible = false
-	settings_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
+	tutorial_overlay.visible = false
+	home_overlay.visible = false
+
+	splash_tip_label.text = SPLASH_TIP
+	splash_progress_bar.value = 0.0
+	splash_overlay.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	splash_overlay.visible = true
+	_splash_active = true
+	_splash_fading = false
+	_splash_elapsed = 0.0
+	_splash_fade_elapsed = 0.0
+
+
+func skip_splash() -> void:
+	if not _splash_active and not splash_overlay.visible:
+		return
+	_finish_splash()
+
+
+func _update_splash(dt: float) -> void:
+	if not _splash_fading:
+		_splash_elapsed += dt
+		var ratio := clampf(_splash_elapsed / SPLASH_FILL_DURATION, 0.0, 1.0)
+		# Smooth ease-out curve for crisp animated loading bar
+		var eased := 1.0 - pow(1.0 - ratio, 2.2)
+		splash_progress_bar.value = eased * 100.0
+		if _splash_elapsed >= SPLASH_FILL_DURATION:
+			_begin_splash_fade()
+	else:
+		_splash_fade_elapsed += dt
+		var alpha := clampf(1.0 - (_splash_fade_elapsed / SPLASH_FADE_DURATION), 0.0, 1.0)
+		splash_overlay.modulate.a = alpha
+		if _splash_fade_elapsed >= SPLASH_FADE_DURATION:
+			_finish_splash()
+
+
+func _begin_splash_fade() -> void:
+	_splash_fading = true
+	_splash_fade_elapsed = 0.0
+	splash_progress_bar.value = 100.0
+	home_overlay.visible = true
+
+
+func _finish_splash() -> void:
+	_splash_active = false
+	_splash_fading = false
+	splash_overlay.visible = false
+	splash_overlay.modulate.a = 1.0
+	show_home_screen()
+	splash_finished.emit()
+
+
+func is_splash_active() -> bool:
+	return _splash_active
+
+
+func show_home_screen() -> void:
+	_splash_active = false
+	_splash_fading = false
+	splash_overlay.visible = false
+	gameplay_hud.visible = false
+	pause_overlay.visible = false
+	tutorial_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
+	summary_backdrop.visible = false
 	summary_panel.visible = false
 	round_banner.visible = false
 	home_overlay.visible = true
 	refresh_difficulty_ui()
 
 
-func show_gameplay_hud() -> void:
+func _on_home_play_pressed() -> void:
+	var cfg := _get_game_config()
+	if cfg != null and not cfg.tutorial_seen:
+		open_tutorial(true)
+	else:
+		play_pressed.emit()
+
+
+func open_tutorial(from_play: bool) -> void:
+	_tutorial_opened_from_play = from_play
 	home_overlay.visible = false
 	pause_overlay.visible = false
-	settings_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
+	tutorial_overlay.visible = true
+
+
+func _on_tutorial_skip() -> void:
+	var cfg := _get_game_config()
+	if cfg != null:
+		cfg.mark_tutorial_seen(true)
+	tutorial_overlay.visible = false
+	if _tutorial_opened_from_play:
+		play_pressed.emit()
+	else:
+		home_overlay.visible = true
+
+
+func _on_tutorial_start_hunt() -> void:
+	var cfg := _get_game_config()
+	if cfg != null:
+		cfg.mark_tutorial_seen(true)
+	tutorial_overlay.visible = false
+	play_pressed.emit()
+
+
+func show_gameplay_hud() -> void:
+	_splash_active = false
+	splash_overlay.visible = false
+	home_overlay.visible = false
+	tutorial_overlay.visible = false
+	pause_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
+	summary_backdrop.visible = false
 	summary_panel.visible = false
 	gameplay_hud.visible = true
+	_set_touch_controls_interactive(true)
 	refresh_difficulty_ui()
+	apply_touch_layout_settings()
+
+
+func _set_touch_controls_interactive(interactive: bool) -> void:
+	bottom_left_controls.visible = interactive
+	bottom_right_controls.visible = interactive
+	ammo_panel.visible = interactive
+	top_right_bar.visible = interactive
+	reticle.visible = interactive
 
 
 func show_pause_menu(current_score: int) -> void:
@@ -252,30 +482,40 @@ func show_pause_menu(current_score: int) -> void:
 		mode_name = str(cfg.get_difficulty_config()["name"])
 	pause_info_label.text = "MODE: %s  •  SCORE: %06d" % [mode_name, current_score]
 	pause_overlay.visible = true
-	settings_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
 
 
 func hide_pause_and_settings() -> void:
 	pause_overlay.visible = false
-	settings_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.close_confirm_dialog()
+		settings_overlay.visible = false
 
 
 func open_settings(from_pause: bool) -> void:
 	_settings_opened_from_pause = from_pause
-	refresh_settings_ui()
 	home_overlay.visible = false
 	pause_overlay.visible = false
-	settings_overlay.visible = true
-	settings_resume_button.visible = from_pause
-	settings_home_button.visible = from_pause
+	if settings_overlay != null:
+		settings_overlay.open_panel(from_pause)
 
 
 func _on_settings_back() -> void:
-	settings_overlay.visible = false
+	if settings_overlay != null:
+		settings_overlay.visible = false
 	if _settings_opened_from_pause:
 		pause_overlay.visible = true
 	else:
 		home_overlay.visible = true
+
+
+func is_settings_open() -> bool:
+	return settings_overlay != null and settings_overlay.visible
+
+
+func is_pause_open() -> bool:
+	return pause_overlay.visible
 
 
 func _get_game_config() -> GameConfigManager:
@@ -289,6 +529,28 @@ func _select_difficulty(mode: int) -> void:
 	refresh_difficulty_ui()
 
 
+func apply_touch_layout_settings() -> void:
+	var cfg := _get_game_config()
+	if cfg == null:
+		return
+	var sc := Vector2.ONE * cfg.touch_button_size
+	var op := cfg.touch_button_opacity
+
+	bottom_left_controls.pivot_offset = Vector2(0.0, bottom_left_controls.size.y)
+	bottom_left_controls.scale = sc
+	bottom_left_controls.modulate.a = op
+
+	bottom_right_controls.pivot_offset = bottom_right_controls.size
+	bottom_right_controls.scale = sc
+	bottom_right_controls.modulate.a = op
+
+	ammo_panel.pivot_offset = Vector2(ammo_panel.size.x * 0.5, ammo_panel.size.y)
+	ammo_panel.scale = sc
+	ammo_panel.modulate.a = op
+
+	top_right_bar.modulate.a = op
+
+
 func refresh_difficulty_ui() -> void:
 	var game_cfg := _get_game_config()
 	if game_cfg == null:
@@ -296,14 +558,19 @@ func refresh_difficulty_ui() -> void:
 
 	var mode: int = game_cfg.current_difficulty
 	var cfg: Dictionary = game_cfg.get_difficulty_config(mode)
-	var best: int = game_cfg.get_best_score(mode)
 
 	_reticle_hip_radius = float(cfg["reticle_hip_radius"])
 	_reticle_ads_radius = float(cfg["reticle_ads_radius"])
 	_is_hard_precision = mode == GameConfigManager.DifficultyMode.HARD
 	reticle.queue_redraw()
 
-	home_best_score_label.text = "BEST SCORE (%s): %06d" % [str(cfg["name"]), best]
+	easy_best_label.text = "BEST %06d" % game_cfg.get_best_score(GameConfigManager.DifficultyMode.EASY)
+	normal_best_label.text = "BEST %06d" % game_cfg.get_best_score(GameConfigManager.DifficultyMode.NORMAL)
+	hard_best_label.text = "BEST %06d" % game_cfg.get_best_score(GameConfigManager.DifficultyMode.HARD)
+	easy_stars_canvas.queue_redraw()
+	normal_stars_canvas.queue_redraw()
+	hard_stars_canvas.queue_redraw()
+
 	mode_desc_label.text = str(cfg["description"])
 
 	_style_mode_button(easy_button, mode == GameConfigManager.DifficultyMode.EASY)
@@ -312,60 +579,13 @@ func refresh_difficulty_ui() -> void:
 
 
 func _style_mode_button(btn: Button, selected: bool) -> void:
-	if selected:
-		var sel := StyleBoxFlat.new()
-		sel.bg_color = Color(0.08, 0.22, 0.38, 0.96)
-		sel.border_width_left = 2
-		sel.border_width_top = 2
-		sel.border_width_right = 2
-		sel.border_width_bottom = 2
-		sel.border_color = CYAN_GLOW
-		sel.corner_radius_top_left = 12
-		sel.corner_radius_top_right = 12
-		sel.corner_radius_bottom_right = 12
-		sel.corner_radius_bottom_left = 12
-		sel.shadow_color = Color(0.22, 0.74, 0.97, 0.4)
-		sel.shadow_size = 10
-		btn.add_theme_stylebox_override(&"normal", sel)
-		btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	else:
-		btn.remove_theme_stylebox_override(&"normal")
-		btn.modulate = Color(0.84, 0.90, 0.96, 0.72)
+	UIThemeHelper.apply_cyan_button(btn, selected, 14)
+	btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if selected else Color(0.86, 0.92, 0.98, 0.78)
 
 
-func refresh_settings_ui() -> void:
-	var cfg := _get_game_config()
-	if cfg == null:
-		return
-	_syncing_ui = true
-	sensitivity_slider.value = cfg.gyro_sensitivity
-	sensitivity_value_label.text = "%.2fx" % cfg.gyro_sensitivity
-	invert_x_check.button_pressed = cfg.invert_gyro_x
-	invert_y_check.button_pressed = cfg.invert_gyro_y
-	_syncing_ui = false
-
-
-func _on_sensitivity_changed(val: float) -> void:
-	var cfg := _get_game_config()
-	if _syncing_ui or cfg == null:
-		return
-	sensitivity_value_label.text = "%.2fx" % val
-	cfg.set_gyro_sensitivity(val)
-
-
-func _on_invert_x_toggled(pressed: bool) -> void:
-	var cfg := _get_game_config()
-	if _syncing_ui or cfg == null:
-		return
-	cfg.set_invert_gyro_x(pressed)
-
-
-func _on_invert_y_toggled(pressed: bool) -> void:
-	var cfg := _get_game_config()
-	if _syncing_ui or cfg == null:
-		return
-	cfg.set_invert_gyro_y(pressed)
-
+# ==============================================================================
+# Gameplay Telemetry, Ammo, Popups, Result Screens
+# ==============================================================================
 
 func set_ads_blend(blend: float) -> void:
 	if not is_equal_approx(_ads_blend, blend):
@@ -428,7 +648,6 @@ func update_score(score: int, streak: int, hits: int, shots: int) -> void:
 	accuracy_label.text = "HITS: %d - ACC: %d%%" % [hits, acc]
 
 
-## Builds or resets the round duck-tracker target pips (0=pending, 1=hit, -1=missed) and hit quota display.
 func setup_round_tracker(round_num: int, round_name: String, duck_statuses: Array[int], hits: int = 0, quota: int = 6) -> void:
 	_round_header_prefix = "R%d • %s" % [round_num, round_name.to_upper()]
 	update_round_quota(hits, quota)
@@ -495,23 +714,62 @@ func show_round_banner(title: String, subtitle: String, duration: float = 2.4) -
 	round_banner_title.text = title
 	round_banner_sub.text = subtitle
 	round_banner.visible = true
+	summary_backdrop.visible = false
 	summary_panel.visible = false
 	_banner_timer = duration
 
 
-func show_round_failed(round_num: int, hits: int, quota: int, current_score: int) -> void:
+func show_round_complete(
+	round_num: int,
+	score: int,
+	round_hits: int,
+	ducks_in_round: int,
+	round_shots: int,
+	stars: int
+) -> void:
+	var acc := int(roundf((float(round_hits) / float(maxi(1, round_shots))) * 100.0)) if round_shots > 0 else 0
+	summary_title.text = "ROUND %d COMPLETE" % round_num
+	summary_title.add_theme_color_override(&"font_color", Color(0.38, 0.88, 1.0, 1.0))
+	new_best_badge.visible = false
+	_result_stars_count = clampi(stars, 1, 3)
+	result_stars_canvas.visible = true
+	result_stars_canvas.queue_redraw()
+	summary_stats_label.text = (
+		"TOTAL SCORE: %06d\n" % score
+		+ "ROUND HITS: %d / %d   •   ACCURACY: %d%%\n" % [round_hits, ducks_in_round, acc]
+		+ "STARS EARNED: %d / 3" % _result_stars_count
+	)
+	next_round_button.visible = true
+	retry_round_button.visible = false
+	play_again_button.visible = false
+	summary_home_button.visible = true
+	summary_backdrop.visible = true
+	summary_panel.visible = true
+	round_banner.visible = false
+	_set_touch_controls_interactive(false)
+
+
+func show_round_failed(round_num: int, hits: int, quota: int, current_score: int, round_shots: int = 0) -> void:
+	var acc := int(roundf((float(hits) / float(maxi(1, round_shots))) * 100.0)) if round_shots > 0 else 0
 	summary_title.text = "ROUND FAILED"
 	summary_title.add_theme_color_override(&"font_color", Color(1.0, 0.30, 0.28, 1.0))
+	new_best_badge.visible = false
+	_result_stars_count = 0
+	result_stars_canvas.visible = true
+	result_stars_canvas.queue_redraw()
 	summary_stats_label.text = (
 		"ROUND %d TARGET NOT MET\n" % round_num
-		+ "HITS: %d / %d REQUIRED\n" % [hits, quota]
-		+ "CURRENT SCORE: %06d" % current_score
+		+ "ACHIEVED: %d HITS  /  NEEDED: %d HITS\n" % [hits, quota]
+		+ "ACCURACY: %d%%   •   SCORE: %06d" % [acc, current_score]
 	)
+	next_round_button.visible = false
 	retry_round_button.visible = true
 	play_again_button.visible = false
 	summary_home_button.visible = true
+	summary_backdrop.visible = true
 	summary_panel.visible = true
 	round_banner.visible = false
+	_set_touch_controls_interactive(false)
 
 
 func show_game_summary(
@@ -521,30 +779,37 @@ func show_game_summary(
 	total_hits: int,
 	total_ducks: int,
 	best_streak: int,
-	shots: int
+	shots: int,
+	stars: int = 1
 ) -> void:
 	summary_title.text = "HUNT COMPLETE"
-	summary_title.add_theme_color_override(&"font_color", Color(0.38, 0.85, 1.0, 1.0))
+	summary_title.add_theme_color_override(&"font_color", Color(0.38, 0.88, 1.0, 1.0))
+	new_best_badge.visible = is_new_best
+	_result_stars_count = clampi(stars, 1, 3)
+	result_stars_canvas.visible = true
+	result_stars_canvas.queue_redraw()
 	var acc := int(roundf((float(total_hits) / float(maxi(1, shots))) * 100.0)) if shots > 0 else 0
-	var best_line := "NEW BEST RECORD! (%06d)" % best_score if is_new_best else "BEST SCORE: %06d" % best_score
 	summary_stats_label.text = (
-		"FINAL SCORE: %06d\n" % final_score
-		+ "%s\n" % best_line
-		+ "DUCKS BAGGED: %d / %d\n" % [total_hits, total_ducks]
-		+ "ACCURACY: %d%%   •   BEST STREAK: ×%d" % [acc, best_streak]
+		"FINAL SCORE: %06d   •   BEST: %06d\n" % [final_score, best_score]
+		+ "DUCKS BAGGED: %d / %d   •   ACCURACY: %d%%\n" % [total_hits, total_ducks, acc]
+		+ "BEST STREAK: ×%d   •   STARS: %d / 3" % [best_streak, _result_stars_count]
 	)
+	next_round_button.visible = false
 	retry_round_button.visible = false
 	play_again_button.visible = true
 	summary_home_button.visible = true
+	summary_backdrop.visible = true
 	summary_panel.visible = true
 	round_banner.visible = false
+	_set_touch_controls_interactive(false)
 
 
 func hide_summary() -> void:
+	summary_backdrop.visible = false
 	summary_panel.visible = false
+	_set_touch_controls_interactive(true)
 
 
-## Spawns an animated floating score popup projected from the 3D hit location.
 func spawn_score_popup(camera: Camera3D, world_pos: Vector3, points: int, distance_m: float, bonus_tag: String) -> void:
 	var screen_size := get_viewport().get_visible_rect().size
 	var screen_pos := screen_size * 0.5
@@ -600,7 +865,7 @@ func _update_floating_popups(delta: float) -> void:
 
 
 # ==============================================================================
-# Custom Vector Neon-Glass HUD & Icon Drawing
+# Custom Vector Neon-Glass HUD, Tutorial & Icon Drawing
 # ==============================================================================
 
 func _draw_glowing_closed_poly(ctrl: Control, pts: PackedVector2Array, fill_col: Color, border_col: Color, border_w: float = 2.0) -> void:
@@ -649,7 +914,6 @@ func _on_draw_trophy_icon() -> void:
 	var main := Color(0.45, 0.88, 1.0, 1.0)
 	var bright := Color(0.88, 0.98, 1.0, 1.0)
 
-	# Cup body
 	var cup := PackedVector2Array([
 		c + Vector2(-12.0, -15.0),
 		c + Vector2(12.0, -15.0),
@@ -659,12 +923,8 @@ func _on_draw_trophy_icon() -> void:
 	])
 	trophy_icon.draw_colored_polygon(cup, main)
 	trophy_icon.draw_polyline(PackedVector2Array([c + Vector2(-8.0, -12.0), c + Vector2(8.0, -12.0)]), bright, 2.0, true)
-
-	# Handles
 	trophy_icon.draw_arc(c + Vector2(-12.0, -8.0), 6.0, PI * 0.5, PI * 1.5, 10, main, 2.4, true)
 	trophy_icon.draw_arc(c + Vector2(12.0, -8.0), 6.0, -PI * 0.5, PI * 0.5, 10, main, 2.4, true)
-
-	# Stem & pedestal
 	trophy_icon.draw_line(c + Vector2(0.0, 5.0), c + Vector2(0.0, 13.0), bright, 3.6, true)
 	trophy_icon.draw_colored_polygon(PackedVector2Array([
 		c + Vector2(-8.5, 13.0),
@@ -712,7 +972,6 @@ func _on_draw_ads_btn() -> void:
 	ads_visual.draw_arc(c, radius + 3.0, 0.0, TAU, 48, Color(ring.r, ring.g, ring.b, 0.26), 6.0, true)
 	ads_visual.draw_arc(c, radius, 0.0, TAU, 48, ring, 3.0, true)
 
-	# Crosshair emblem above AIM text
 	var ic := c + Vector2(0.0, -11.0)
 	var icon_col := Color(0.98, 0.99, 1.0, 1.0)
 	ads_visual.draw_arc(ic, 15.0, 0.0, TAU, 32, icon_col, 2.5, true)
@@ -734,7 +993,6 @@ func _on_draw_fire_btn() -> void:
 	fire_visual.draw_arc(c, radius + 3.5, 0.0, TAU, 48, Color(ring.r, ring.g, ring.b, 0.30), 6.5, true)
 	fire_visual.draw_arc(c, radius, 0.0, TAU, 48, ring, 3.2, true)
 
-	# Crisp diagonal bullet vector icon above FIRE text
 	var ic := c + Vector2(0.0, -11.0)
 	var fwd := Vector2(0.707, -0.707)
 	var right := Vector2(0.707, 0.707)
@@ -746,9 +1004,7 @@ func _on_draw_fire_btn() -> void:
 		ic + fwd * 4.0 - right * 6.0,
 	])
 	fire_visual.draw_colored_polygon(bullet, Color(0.99, 0.99, 1.0, 1.0))
-	var rim_a := ic - fwd * 15.0 + right * 6.5
-	var rim_b := ic - fwd * 15.0 - right * 6.5
-	fire_visual.draw_line(rim_a, rim_b, Color(0.99, 0.99, 1.0, 1.0), 3.2, true)
+	fire_visual.draw_line(ic - fwd * 15.0 + right * 6.5, ic - fwd * 15.0 - right * 6.5, Color(0.99, 0.99, 1.0, 1.0), 3.2, true)
 
 
 func _on_draw_ammo_glass() -> void:
@@ -780,16 +1036,11 @@ func _draw_single_shell_vector(ctrl: Control, center: Vector2, loaded: bool) -> 
 	var w := 18.0
 	var hw := w * 0.5
 	if loaded:
-		# Crimson body
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), Color(0.90, 0.14, 0.12, 1.0))
-		# Specular shine stripe on hull
 		ctrl.draw_rect(Rect2(center.x - hw + 3.0, center.y - 20.0, 3.5, 27.0), Color(1.0, 0.45, 0.40, 0.75))
-		# Dark top crimp band
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 4.0), Color(0.68, 0.08, 0.07, 1.0))
-		# Brass head
 		ctrl.draw_rect(Rect2(center.x - hw - 1.0, center.y + 9.0, w + 2.0, 11.0), Color(0.92, 0.73, 0.28, 1.0))
 		ctrl.draw_rect(Rect2(center.x - hw + 2.0, center.y + 10.0, 3.5, 9.0), Color(1.0, 0.90, 0.58, 0.8))
-		# Rim
 		ctrl.draw_rect(Rect2(center.x - hw - 2.0, center.y + 20.0, w + 4.0, 3.5), Color(0.82, 0.62, 0.20, 1.0))
 	else:
 		var empty_hull := Color(0.28, 0.34, 0.42, 0.42)
@@ -797,6 +1048,52 @@ func _draw_single_shell_vector(ctrl: Control, center: Vector2, loaded: bool) -> 
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_hull)
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_rim, false, 1.5)
 		ctrl.draw_rect(Rect2(center.x - hw - 1.0, center.y + 9.0, w + 2.0, 12.0), Color(0.32, 0.36, 0.42, 0.45))
+
+
+func _on_draw_tut_gyro() -> void:
+	var c := tut_gyro_icon.size * 0.5
+	tut_gyro_icon.draw_circle(c, 25.0, Color(0.06, 0.16, 0.30, 0.9))
+	tut_gyro_icon.draw_arc(c, 25.0, 0.0, TAU, 36, CYAN_GLOW, 2.0, true)
+	# Landscape phone silhouette + tilt arcs
+	tut_gyro_icon.draw_rect(Rect2(c.x - 14.0, c.y - 9.0, 28.0, 18.0), Color(0.85, 0.96, 1.0, 1.0), false, 2.2)
+	tut_gyro_icon.draw_arc(c, 19.0, -2.4, -0.7, 12, Color(1.0, 0.86, 0.34, 1.0), 2.0, true)
+	tut_gyro_icon.draw_arc(c, 19.0, 0.7, 2.4, 12, Color(1.0, 0.86, 0.34, 1.0), 2.0, true)
+
+
+func _on_draw_tut_aim() -> void:
+	var c := tut_aim_icon.size * 0.5
+	tut_aim_icon.draw_circle(c, 25.0, Color(0.06, 0.16, 0.30, 0.9))
+	tut_aim_icon.draw_arc(c, 25.0, 0.0, TAU, 36, CYAN_GLOW, 2.0, true)
+	tut_aim_icon.draw_arc(c, 12.0, 0.0, TAU, 24, Color(0.98, 0.99, 1.0, 1.0), 2.2, true)
+	tut_aim_icon.draw_line(c + Vector2(-17.0, 0.0), c + Vector2(-6.0, 0.0), CYAN_GLOW, 2.0, true)
+	tut_aim_icon.draw_line(c + Vector2(6.0, 0.0), c + Vector2(17.0, 0.0), CYAN_GLOW, 2.0, true)
+	tut_aim_icon.draw_line(c + Vector2(0.0, -17.0), c + Vector2(0.0, -6.0), CYAN_GLOW, 2.0, true)
+	tut_aim_icon.draw_line(c + Vector2(0.0, 6.0), c + Vector2(0.0, 17.0), CYAN_GLOW, 2.0, true)
+
+
+func _on_draw_tut_fire() -> void:
+	var c := tut_fire_icon.size * 0.5
+	tut_fire_icon.draw_circle(c, 25.0, Color(0.42, 0.06, 0.08, 0.92))
+	tut_fire_icon.draw_arc(c, 25.0, 0.0, TAU, 36, RED_GLOW, 2.2, true)
+	var fwd := Vector2(0.707, -0.707)
+	var right := Vector2(0.707, 0.707)
+	tut_fire_icon.draw_colored_polygon(PackedVector2Array([
+		c + fwd * 12.0,
+		c + fwd * 2.0 + right * 4.5,
+		c - fwd * 10.0 + right * 4.5,
+		c - fwd * 10.0 - right * 4.5,
+		c + fwd * 2.0 - right * 4.5,
+	]), Color(1.0, 1.0, 1.0, 1.0))
+
+
+func _on_draw_tut_reload() -> void:
+	var c := tut_reload_icon.size * 0.5
+	tut_reload_icon.draw_circle(c, 25.0, Color(0.06, 0.16, 0.30, 0.9))
+	tut_reload_icon.draw_arc(c, 25.0, 0.0, TAU, 36, CYAN_GLOW, 2.0, true)
+	tut_reload_icon.draw_rect(Rect2(c.x - 10.0, c.y - 11.0, 8.0, 16.0), Color(0.90, 0.14, 0.12, 1.0))
+	tut_reload_icon.draw_rect(Rect2(c.x - 10.0, c.y + 5.0, 8.0, 5.0), Color(0.92, 0.73, 0.28, 1.0))
+	tut_reload_icon.draw_rect(Rect2(c.x + 2.0, c.y - 11.0, 8.0, 16.0), Color(0.90, 0.14, 0.12, 1.0))
+	tut_reload_icon.draw_rect(Rect2(c.x + 2.0, c.y + 5.0, 8.0, 5.0), Color(0.92, 0.73, 0.28, 1.0))
 
 
 func _on_reticle_draw() -> void:
@@ -807,7 +1104,6 @@ func _on_reticle_draw() -> void:
 	var glow_col := Color(0.22, 0.74, 0.97, 0.34)
 	var line_w := lerpf(2.5, 2.8, _ads_blend)
 
-	# 4 segmented circle arcs with crisp 1.5px dark outer outline for bright-sky readability
 	var gap := 0.24
 	for q in range(4):
 		var a0 := float(q) * (PI * 0.5) + gap
@@ -816,7 +1112,6 @@ func _on_reticle_draw() -> void:
 		reticle.draw_arc(center, base_radius, a0, a1, 14, glow_col, line_w + 1.8, true)
 		reticle.draw_arc(center, base_radius, a0, a1, 14, ring_col, line_w, true)
 
-	# 4 cardinal tick marks with dark outer contrast stroke
 	var tick_in := base_radius * (0.38 if _is_hard_precision else 0.52)
 	var tick_out := base_radius + (11.0 if _is_hard_precision else 9.0)
 	var tick_dirs: Array[Vector2] = [
@@ -832,7 +1127,6 @@ func _on_reticle_draw() -> void:
 		reticle.draw_line(p0, p1, glow_col, line_w + 1.6, true)
 		reticle.draw_line(p0, p1, ring_col, line_w, true)
 
-	# Crisp center aim dot with dark contrast ring
 	var dot_r := 3.6 if _is_hard_precision else 3.2
 	reticle.draw_circle(center, dot_r + 1.8, outline_col)
 	var dot_col := Color(1.0, 0.30, 0.16, 1.0) if (_ads_blend > 0.5 or _is_hard_precision) else Color(0.98, 0.99, 1.0, 0.98)

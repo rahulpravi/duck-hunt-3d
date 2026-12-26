@@ -189,7 +189,13 @@ func _ready() -> void:
 	_setup_audio()
 	_connect_signals()
 	_apply_palette_immediate(_round_configs[0])
-	call_deferred("enter_home")
+	_apply_graphics_settings()
+
+	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	if game_cfg != null:
+		game_cfg.settings_changed.connect(_apply_graphics_settings)
+
+	call_deferred("_begin_app_boot")
 
 
 func _setup_audio() -> void:
@@ -200,26 +206,31 @@ func _setup_audio() -> void:
 
 	_audio_hit = AudioStreamPlayer.new()
 	_audio_hit.stream = _sfx_hit
+	_audio_hit.bus = &"SFX"
 	_audio_hit.volume_db = -6.0
 	add_child(_audio_hit)
 
 	_audio_splash = AudioStreamPlayer.new()
 	_audio_splash.stream = _sfx_splash
+	_audio_splash.bus = &"SFX"
 	_audio_splash.volume_db = -6.5
 	add_child(_audio_splash)
 
 	_audio_quack = AudioStreamPlayer.new()
 	_audio_quack.stream = _sfx_quack
+	_audio_quack.bus = &"SFX"
 	_audio_quack.volume_db = -13.0
 	add_child(_audio_quack)
 
 	_audio_flap = AudioStreamPlayer.new()
 	_audio_flap.stream = _sfx_flap
+	_audio_flap.bus = &"SFX"
 	_audio_flap.volume_db = -14.0
 	add_child(_audio_flap)
 
 	_audio_ambience = AudioStreamPlayer.new()
 	_audio_ambience.stream = ProceduralSoundBank.create_lake_ambience()
+	_audio_ambience.bus = &"Ambience"
 	_audio_ambience.volume_db = -18.5
 	add_child(_audio_ambience)
 	_audio_ambience.play()
@@ -271,8 +282,31 @@ func _connect_signals() -> void:
 		hud.play_pressed.connect(start_new_game)
 		hud.play_again_pressed.connect(start_new_game)
 		hud.retry_round_pressed.connect(retry_current_round)
+		hud.next_round_pressed.connect(advance_to_next_round)
+		hud.restart_round_pressed.connect(retry_current_round)
 		hud.resume_pressed.connect(resume_game)
 		hud.home_pressed.connect(enter_home)
+		hud.exit_pressed.connect(func() -> void: get_tree().quit())
+		hud.splash_finished.connect(enter_home)
+
+
+func _begin_app_boot() -> void:
+	get_tree().paused = false
+	_clear_all_ducks()
+	_game_state = GameState.HOME
+	_pending_next_round_timer = -1.0
+	_target_palette = _round_configs[0]
+
+	if player != null:
+		player.set_controls_enabled(false)
+		player.reset_for_hunt()
+
+	_spawn_ambient_flock(3)
+	if hud != null:
+		if not hud.is_splash_active():
+			hud.start_splash_sequence()
+	else:
+		enter_home()
 
 
 ## Enters the live animated 3D lake Home Screen with ambient ducks.
@@ -291,6 +325,31 @@ func enter_home() -> void:
 		hud.show_home_screen()
 
 	_spawn_ambient_flock(3)
+
+
+## Advances cleanly from Round Complete result screen to the next round.
+func advance_to_next_round() -> void:
+	if _current_round_idx + 1 >= _round_configs.size():
+		return
+	get_tree().paused = false
+	_clear_all_ducks()
+	_game_state = GameState.PLAYING
+	_streak = 0
+	_multi_kill_count = 0
+	_multi_kill_timer = 0.0
+	_pending_next_round_timer = -1.0
+
+	if player != null:
+		player.sync_from_config()
+		player.reset_for_hunt()
+		player.set_controls_enabled(true)
+
+	if hud != null:
+		hud.hide_summary()
+		hud.show_gameplay_hud()
+		hud.update_score(_score, _streak, _total_hits, _total_shots)
+
+	_start_round(_current_round_idx + 1)
 
 
 ## Transitions from Home Screen or Summary into Round 1 gameplay.
@@ -651,39 +710,65 @@ func _on_duck_escaped(duck: DuckController) -> void:
 	_check_round_completion()
 
 
+func _compute_round_stars(hits: int, quota: int) -> int:
+	if hits < quota:
+		return 0
+	if hits >= ducks_per_round - 1:
+		return 3
+	if hits >= mini(ducks_per_round - 2, quota + 2):
+		return 2
+	return 1
+
+
+func _compute_hunt_stars(total_hits: int, min_total_quota: int) -> int:
+	if total_hits < min_total_quota:
+		return 0
+	if total_hits >= 26:
+		return 3
+	if total_hits >= mini(25, min_total_quota + 4):
+		return 2
+	return 1
+
+
 func _check_round_completion() -> void:
 	if _round_ducks_resolved < ducks_per_round:
 		return
+
+	var round_shots := _total_shots - _round_start_shots
+	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
 
 	# Enforce round target quota before advancing.
 	if _round_hits < _round_quota:
 		_game_state = GameState.GAME_OVER
 		if player != null:
 			player.set_controls_enabled(false)
+		if game_cfg != null and _score > 0:
+			game_cfg.submit_score(_score)
 		if hud != null:
-			hud.show_round_failed(_current_round_idx + 1, _round_hits, _round_quota, _score)
+			hud.show_round_failed(_current_round_idx + 1, _round_hits, _round_quota, _score, round_shots)
 		return
 
 	if _current_round_idx + 1 < _round_configs.size():
-		_pending_next_round_timer = inter_round_delay
+		_game_state = GameState.GAME_OVER
+		if player != null:
+			player.set_controls_enabled(false)
+		var round_stars := _compute_round_stars(_round_hits, _round_quota)
+		if game_cfg != null:
+			game_cfg.submit_run_result(_score, round_stars)
 		if hud != null:
-			hud.show_round_banner(
-				"ROUND %d COMPLETE!" % (_current_round_idx + 1),
-				"Advancing to Next Time of Day...",
-				2.0
-			)
+			hud.show_round_complete(_current_round_idx + 1, _score, _round_hits, ducks_per_round, round_shots, round_stars)
 	else:
 		_game_state = GameState.GAME_OVER
 		if player != null:
 			player.set_controls_enabled(false)
+		var hunt_stars := _compute_hunt_stars(_total_hits, _round_quota * _round_configs.size())
 		var is_new_best := false
 		var best := _score
-		var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
 		if game_cfg != null:
-			is_new_best = game_cfg.submit_score(_score)
+			is_new_best = game_cfg.submit_run_result(_score, hunt_stars)
 			best = game_cfg.get_best_score()
 		if hud != null:
-			hud.show_game_summary(_score, best, is_new_best, _total_hits, _total_ducks_flown, _best_streak, _total_shots)
+			hud.show_game_summary(_score, best, is_new_best, _total_hits, _total_ducks_flown, _best_streak, _total_shots, hunt_stars)
 
 
 func _on_water_pellet_hit(world_pos: Vector3) -> void:
@@ -714,8 +799,11 @@ func _spawn_water_splash(world_pos: Vector3, play_sound: bool) -> void:
 	mesh.radial_segments = 6
 	mesh.rings = 4
 
+	var game_cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	var is_low := game_cfg != null and game_cfg.quality_preset == GameConfigManager.QualityPreset.LOW
+
 	splash.mesh = mesh
-	splash.amount = 22 if play_sound else 9
+	splash.amount = (10 if play_sound else 5) if is_low else (22 if play_sound else 9)
 	splash.lifetime = 0.78 if play_sound else 0.55
 	splash.one_shot = true
 	splash.explosiveness = 0.95
@@ -861,7 +949,45 @@ func _apply_hdri_rotation() -> void:
 		world_env.environment.sky_rotation = Vector3(0.0, deg_to_rad(hdri_yaw_degrees), 0.0)
 
 
+func _apply_graphics_settings() -> void:
+	var cfg := get_node_or_null("/root/GameConfig") as GameConfigManager
+	if cfg == null:
+		return
+
+	if world_env != null and world_env.environment != null:
+		world_env.environment.tonemap_exposure = cfg.brightness_exposure
+		world_env.environment.glow_enabled = cfg.quality_preset != GameConfigManager.QualityPreset.LOW
+
+	if sun_light != null:
+		sun_light.shadow_enabled = cfg.quality_preset != GameConfigManager.QualityPreset.LOW
+
+	if water_mesh != null and water_mesh.material_override is ShaderMaterial:
+		var wmat := water_mesh.material_override as ShaderMaterial
+		wmat.set_shader_parameter(&"quality_level", cfg.quality_preset)
+		if cfg.quality_preset == GameConfigManager.QualityPreset.LOW:
+			wmat.set_shader_parameter(&"wave_height", 0.0)
+			wmat.set_shader_parameter(&"normal_strength", 0.16)
+		elif cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM:
+			wmat.set_shader_parameter(&"wave_height", 0.008)
+			wmat.set_shader_parameter(&"normal_strength", 0.25)
+		else:
+			wmat.set_shader_parameter(&"wave_height", 0.012)
+			wmat.set_shader_parameter(&"normal_strength", 0.34)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _game_state == GameState.PAUSED and event.is_action_pressed("ui_cancel"):
+		if hud != null:
+			if hud.is_settings_open() and hud.settings_overlay != null:
+				if hud.settings_overlay.is_confirm_dialog_open():
+					hud.settings_overlay.close_confirm_dialog()
+				else:
+					hud._on_settings_back()
+			elif hud.is_pause_open():
+				resume_game()
+		get_viewport().set_input_as_handled()
+		return
+
 	if not (OS.get_name() in ["Windows", "macOS", "Linux"]):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:

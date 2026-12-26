@@ -16,6 +16,7 @@ uniform float wave_height : hint_range(0.0, 0.4) = 0.012;
 uniform float normal_strength : hint_range(0.0, 1.5) = 0.34;
 uniform float metallic_amount : hint_range(0.0, 1.0) = 0.08;
 uniform float roughness_amount : hint_range(0.02, 0.6) = 0.15;
+uniform int quality_level : hint_range(0, 2) = 2;
 
 varying vec3 v_world_pos;
 
@@ -42,8 +43,12 @@ float wave_fbm(vec2 world_uv, float t) {
 	v += sin(world_uv.x * 1.45 + t * 1.2 + world_uv.y * 0.65) * 0.24;
 	v += cos(world_uv.y * 2.25 - t * 1.05 - world_uv.x * 0.85) * 0.20;
 	v += (value_noise(world_uv * 2.8 + vec2(t * 0.42, -t * 0.34)) - 0.5) * 0.48;
-	v += (value_noise(world_uv * 6.4 - vec2(t * 0.58, t * 0.48)) - 0.5) * 0.32;
-	v += (value_noise(world_uv * 12.8 + vec2(-t * 0.35, t * 0.52)) - 0.5) * 0.16;
+	if (quality_level >= 1) {
+		v += (value_noise(world_uv * 6.4 - vec2(t * 0.58, t * 0.48)) - 0.5) * 0.32;
+	}
+	if (quality_level >= 2) {
+		v += (value_noise(world_uv * 12.8 + vec2(-t * 0.35, t * 0.52)) - 0.5) * 0.16;
+	}
 	return v;
 }
 
@@ -94,7 +99,7 @@ void fragment() {
 	vec2 frag_dir_xz = normalize(v_world_pos.xz - CAMERA_POSITION_WORLD.xz + vec2(0.0001));
 	vec2 sun_dir_xz = normalize(sun_dir_n.xz + vec2(0.0001));
 	float path_align = max(dot(frag_dir_xz, sun_dir_xz), 0.0);
-	float sparkle_chop = smoothstep(-0.04, 0.44, sin(h_center * 8.0 + v_world_pos.z * 1.1 - TIME * 2.0));
+	float sparkle_chop = quality_level >= 1 ? smoothstep(-0.04, 0.44, sin(h_center * 8.0 + v_world_pos.z * 1.1 - TIME * 2.0)) : 0.25;
 	float sun_column = pow(path_align, 32.0) * (0.24 + 0.65 * sparkle_chop) * smoothstep(5.0, 24.0, dist_from_boat);
 	float sun_glint = pow(sun_align, 48.0) * 0.72 + pow(sun_align, 12.0) * 0.09;
 

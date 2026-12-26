@@ -97,6 +97,9 @@ var _wisp_timer: float = 0.0
 var _idle_sway_time: float = 0.0
 var _is_desktop: bool = false
 var _has_custom_shotgun: bool = false
+var _vibration_enabled: bool = true
+var _camera_recoil_shake: bool = true
+const BASE_MOUSE_SENSITIVITY: float = 0.0024
 var _custom_reload_anim_name: StringName = &""
 var _procedural_reload_timer: float = -1.0
 var _custom_barrel_pivot: Node3D = null
@@ -164,13 +167,25 @@ func sync_from_config() -> void:
 	if cfg == null:
 		return
 	gyro_sensitivity = cfg.gyro_sensitivity
+	ads_gyro_multiplier = cfg.ads_sensitivity
+	ads_mouse_multiplier = cfg.ads_sensitivity
+	mouse_sensitivity = BASE_MOUSE_SENSITIVITY * cfg.mouse_sensitivity_scale
 	invert_gyro_x = cfg.invert_gyro_x
 	invert_gyro_y = cfg.invert_gyro_y
+	_vibration_enabled = cfg.vibration_enabled
+	_camera_recoil_shake = cfg.camera_recoil_shake
 
 	var diff_cfg: Dictionary = cfg.get_difficulty_config()
 	pellet_count = int(diff_cfg["pellet_count"])
 	hip_spread_deg = float(diff_cfg["hip_spread_deg"])
 	ads_spread_deg = float(diff_cfg["ads_spread_deg"])
+
+	var target_smoke := 6 if cfg.quality_preset == GameConfigManager.QualityPreset.LOW else (10 if cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM else 16)
+	var target_wisps := 4 if cfg.quality_preset == GameConfigManager.QualityPreset.LOW else (8 if cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM else 12)
+	if muzzle_smoke != null and muzzle_smoke.amount != target_smoke:
+		muzzle_smoke.amount = target_smoke
+	if barrel_wisps != null and barrel_wisps.amount != target_wisps:
+		barrel_wisps.amount = target_wisps
 
 
 ## Enables or disables player aiming/firing controls (disabled on Home Screen & Pause).
@@ -223,10 +238,12 @@ func _setup_audio() -> void:
 
 	_audio_shot = AudioStreamPlayer.new()
 	_audio_shot.stream = _sfx_blast
+	_audio_shot.bus = &"SFX"
 	_audio_shot.volume_db = -3.0
 	add_child(_audio_shot)
 
 	_audio_mech = AudioStreamPlayer.new()
+	_audio_mech.bus = &"SFX"
 	_audio_mech.volume_db = -5.0
 	add_child(_audio_mech)
 
@@ -245,6 +262,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 		pause_requested.emit()
 		return
 
@@ -388,9 +406,13 @@ func _update_recoil_springs(delta: float) -> void:
 	_gun_kick_roll_vel += ar * delta
 	_gun_kick_roll += _gun_kick_roll_vel * delta
 
-	var ac := -cam_recoil_stiffness * _cam_kick_pitch - cam_recoil_damping * _cam_kick_pitch_vel
-	_cam_kick_pitch_vel += ac * delta
-	_cam_kick_pitch += _cam_kick_pitch_vel * delta
+	if not _camera_recoil_shake:
+		_cam_kick_pitch = 0.0
+		_cam_kick_pitch_vel = 0.0
+	else:
+		var ac := -cam_recoil_stiffness * _cam_kick_pitch - cam_recoil_damping * _cam_kick_pitch_vel
+		_cam_kick_pitch_vel += ac * delta
+		_cam_kick_pitch += _cam_kick_pitch_vel * delta
 
 
 func _update_muzzle_flash(delta: float) -> void:
@@ -552,7 +574,8 @@ func _enter_reload_stage(stage: ReloadStage) -> void:
 			reload_stage_changed.emit(stage, "LOADING")
 		ReloadStage.CLOSING:
 			_play_mech(_sfx_close)
-			_cam_kick_pitch_vel -= deg_to_rad(1.1) * 8.0
+			if _camera_recoil_shake:
+				_cam_kick_pitch_vel -= deg_to_rad(1.1) * 8.0
 			_gun_kick_pitch_vel += deg_to_rad(2.0) * 8.0
 			reload_stage_changed.emit(stage, "CLOSING")
 
@@ -613,14 +636,15 @@ func request_fire() -> bool:
 	_wisp_timer = 1.35
 	_audio_shot.pitch_scale = randf_range(0.95, 1.05)
 	_audio_shot.play()
-	if OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]:
+	if _vibration_enabled and (OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]):
 		Input.vibrate_handheld(45)
 
 	var ads_recoil_scale := 0.72 if is_ads_effective() else 1.0
 	_gun_kick_z_vel += kick_z_impulse * 12.0 * ads_recoil_scale
 	_gun_kick_pitch_vel += deg_to_rad(kick_pitch_deg) * 11.0 * ads_recoil_scale
 	_gun_kick_roll_vel += deg_to_rad(kick_roll_deg) * (1.0 if randf() > 0.5 else -1.0) * 9.5
-	_cam_kick_pitch_vel += deg_to_rad(cam_kick_pitch_deg) * 10.5 * ads_recoil_scale
+	if _camera_recoil_shake:
+		_cam_kick_pitch_vel += deg_to_rad(cam_kick_pitch_deg) * 10.5 * ads_recoil_scale
 
 	var kills := _fire_pellet_cone_raycast()
 	shot_fired.emit(_shells_remaining, kills)
