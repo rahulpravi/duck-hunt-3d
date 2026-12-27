@@ -96,6 +96,7 @@ var _flash_timer: float = 0.0
 var _wisp_timer: float = 0.0
 var _idle_sway_time: float = 0.0
 var _is_desktop: bool = false
+var _is_touchscreen_device: bool = false
 var _has_custom_shotgun: bool = false
 var _vibration_enabled: bool = true
 var _camera_recoil_shake: bool = true
@@ -156,7 +157,8 @@ func _ready() -> void:
 	_try_swap_custom_shotgun_glb()
 	anim_player.animation_finished.connect(_on_reload_animation_finished)
 
-	_is_desktop = not DisplayServer.is_touchscreen_available() and OS.get_name() in ["Windows", "macOS", "Linux"]
+	_is_touchscreen_device = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+	_is_desktop = not _is_touchscreen_device and OS.get_name() in ["Windows", "macOS", "Linux"]
 	if _game_config != null:
 		_game_config.settings_changed.connect(sync_from_config)
 		_game_config.difficulty_changed.connect(func(_mode: int) -> void: sync_from_config())
@@ -282,8 +284,15 @@ func _exit_tree() -> void:
 			mech_p.stream = null
 
 
+func _is_mobile_or_touchscreen() -> bool:
+	return _is_touchscreen_device or OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _controls_enabled:
+		return
+
+	if event.is_echo():
 		return
 
 	if event.is_action_pressed("ui_cancel"):
@@ -291,24 +300,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause_requested.emit()
 		return
 
-	if _is_desktop:
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
-			var next_mode := Input.MOUSE_MODE_VISIBLE if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
-			Input.set_mouse_mode(next_mode)
+	# Never trigger shooting, ADS, or look actions from raw screen touches or drags.
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		return
+
+	# Never trigger firing or ADS from emulated touch mouse events or on mobile/touchscreens.
+	var is_touch_device := _is_mobile_or_touchscreen()
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
+		if is_touch_device or event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 
-		if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-			var sens_mult := ads_mouse_multiplier if is_ads_effective() else 1.0
-			_yaw_rad -= event.relative.x * mouse_sensitivity * sens_mult
-			_pitch_rad -= event.relative.y * mouse_sensitivity * sens_mult
-			_clamp_aim()
+	if not _is_desktop or OS.has_feature("mobile"):
+		return
+
+	# Reject emulated input devices (device == -1) on desktop as well.
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+
+	if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
+		var next_mode := Input.MOUSE_MODE_VISIBLE if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+		Input.set_mouse_mode(next_mode)
+		return
+
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		var sens_mult := ads_mouse_multiplier if is_ads_effective() else 1.0
+		_yaw_rad -= event.relative.x * mouse_sensitivity * sens_mult
+		_pitch_rad -= event.relative.y * mouse_sensitivity * sens_mult
+		_clamp_aim()
+		return
+
+	# Clicking the 3D viewport when cursor is visible recaptures mouse look.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 			return
 
-		# Clicking the 3D viewport when cursor is visible recaptures mouse look.
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
-				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-				return
+	# Desktop-only genuine hardware mouse/keyboard actions.
+	if not (event is InputEventMouseButton or event is InputEventKey):
+		return
 
 	if event.is_action_pressed("fire"):
 		request_fire()

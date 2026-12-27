@@ -1,8 +1,8 @@
 extends Control
 class_name SettingsPanelController
 
-## Manages the 4-tab neon-glass Settings panel (Controls, Audio, Graphics, About)
-## and binds directly to GameConfigManager (`user://settings.cfg`).
+## AAA landscape two-column Settings panel (Controls, Audio, Graphics, About)
+## bound directly to GameConfigManager (`user://settings.cfg`).
 
 signal back_requested()
 signal resume_requested()
@@ -19,13 +19,17 @@ enum TabIndex {
 	ABOUT = 3,
 }
 
-@onready var tab_buttons_row: HBoxContainer = $Center/SettingsCard/Margin/VBox/TabsRow
-@onready var tab_body_holder: Control = $Center/SettingsCard/Margin/VBox/TabScroll/TabPages
-@onready var back_button: Button = $Center/SettingsCard/Margin/VBox/FooterRow/BackButton
-@onready var resume_button: Button = $Center/SettingsCard/Margin/VBox/FooterRow/SettingsResumeButton
-@onready var home_button: Button = $Center/SettingsCard/Margin/VBox/FooterRow/SettingsHomeButton
+@onready var tab_buttons_col: VBoxContainer = $SettingsCard/MainHBox/Sidebar/Margin/SidebarVBox/TabsColumn
+@onready var tab_scroll: ScrollContainer = $SettingsCard/MainHBox/ContentPanel/TabScroll
+@onready var tab_body_holder: Control = $SettingsCard/MainHBox/ContentPanel/TabScroll/TabPadRight/TabPages
+@onready var back_button: Button = $SettingsCard/MainHBox/Sidebar/Margin/SidebarVBox/SidebarFooter/BackButton
+@onready var resume_button: Button = $SettingsCard/MainHBox/Sidebar/Margin/SidebarVBox/SidebarFooter/SettingsResumeButton
+@onready var home_button: Button = $SettingsCard/MainHBox/Sidebar/Margin/SidebarVBox/SidebarFooter/SettingsHomeButton
 
 var _tab_buttons: Array[Button] = []
+var _tab_bars: Array[ColorRect] = []
+var _tab_icons: Array[Control] = []
+var _tab_labels: Array[Label] = []
 var _tab_pages: Array[VBoxContainer] = []
 var _active_tab: int = TabIndex.CONTROLS
 var _syncing: bool = false
@@ -41,21 +45,22 @@ var touch_aim_sens_slider: HSlider
 var _touch_aim_sens_val: Label
 var ads_sens_slider: HSlider
 var _ads_sens_val: Label
-var invert_x_check: CheckButton
-var invert_y_check: CheckButton
-var vibration_check: CheckButton
-var recoil_shake_check: CheckButton
+var invert_x_check: NeonToggleSwitch
+var invert_y_check: NeonToggleSwitch
+var vibration_check: NeonToggleSwitch
+var recoil_shake_check: NeonToggleSwitch
 var touch_size_slider: HSlider
 var _touch_size_val: Label
 var touch_opacity_slider: HSlider
 var _touch_opacity_val: Label
 var mouse_sens_slider: HSlider
 var _mouse_sens_val: Label
-var fullscreen_check: CheckButton
+var fullscreen_check: NeonToggleSwitch
 var customize_hud_btn: Button
 var controls_reset_btn: Button
 var _gyro_row: Control
 var _touch_aim_row: Control
+var _pc_display_card: Control
 
 # Audio widgets
 var master_vol_slider: HSlider
@@ -64,7 +69,7 @@ var sfx_vol_slider: HSlider
 var _sfx_vol_val: Label
 var ambience_vol_slider: HSlider
 var _ambience_vol_val: Label
-var mute_all_check: CheckButton
+var mute_all_check: NeonToggleSwitch
 var audio_reset_btn: Button
 
 # Graphics widgets
@@ -95,6 +100,7 @@ var confirm_ok_btn: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UIThemeHelper.style_vscrollbar(tab_scroll.get_v_scroll_bar())
 	_build_tabs_ui()
 	_build_confirm_reset_dialog()
 	_connect_actions()
@@ -116,6 +122,17 @@ func open_panel(from_pause: bool) -> void:
 	_from_pause = from_pause
 	resume_button.visible = from_pause
 	home_button.visible = from_pause
+	if from_pause:
+		UIThemeHelper.apply_crimson_button(resume_button, 12)
+		UIThemeHelper.apply_cyan_button(home_button, false, 10)
+		back_button.text = "BACK"
+		back_button.custom_minimum_size = Vector2(0, 38)
+		UIThemeHelper.apply_muted_reset_button(back_button, 10)
+	else:
+		back_button.text = "DONE"
+		back_button.custom_minimum_size = Vector2(0, 44)
+		UIThemeHelper.apply_crimson_button(back_button, 12)
+
 	if confirm_reset_overlay != null:
 		confirm_reset_overlay.visible = false
 	sync_from_config()
@@ -134,10 +151,49 @@ func close_confirm_dialog() -> void:
 func select_tab(tab_idx: int) -> void:
 	_active_tab = clampi(tab_idx, TabIndex.CONTROLS, TabIndex.ABOUT)
 	for i in range(_tab_pages.size()):
-		_tab_pages[i].visible = i == _active_tab
-		UIThemeHelper.apply_cyan_button(_tab_buttons[i], i == _active_tab, 10)
+		var is_active := i == _active_tab
+		_tab_pages[i].visible = is_active
+		_style_sidebar_tab(i, is_active)
+	if tab_scroll != null:
+		tab_scroll.scroll_vertical = 0
 	if _active_tab == TabIndex.ABOUT:
 		_refresh_about_scores_text()
+
+
+func _style_sidebar_tab(idx: int, active: bool) -> void:
+	var btn := _tab_buttons[idx]
+	if active:
+		var act_sb := StyleBoxFlat.new()
+		act_sb.bg_color = UIThemeHelper.ACTIVE_TAB_BG
+		act_sb.corner_radius_top_left = 8
+		act_sb.corner_radius_top_right = 8
+		act_sb.corner_radius_bottom_right = 8
+		act_sb.corner_radius_bottom_left = 8
+		act_sb.border_width_left = 1
+		act_sb.border_width_top = 1
+		act_sb.border_width_right = 1
+		act_sb.border_width_bottom = 1
+		act_sb.border_color = Color(0.22, 0.74, 0.97, 0.42)
+		btn.add_theme_stylebox_override(&"normal", act_sb)
+		btn.add_theme_stylebox_override(&"hover", act_sb)
+		btn.add_theme_stylebox_override(&"pressed", act_sb)
+		_tab_bars[idx].color = UIThemeHelper.CYAN_GLOW
+		_tab_labels[idx].add_theme_color_override(&"font_color", UIThemeHelper.TEXT_WHITE)
+	else:
+		var idle_sb := StyleBoxEmpty.new()
+		var hov_sb := StyleBoxFlat.new()
+		hov_sb.bg_color = Color(0.055, 0.125, 0.215, 0.75)
+		hov_sb.corner_radius_top_left = 8
+		hov_sb.corner_radius_top_right = 8
+		hov_sb.corner_radius_bottom_right = 8
+		hov_sb.corner_radius_bottom_left = 8
+		btn.add_theme_stylebox_override(&"normal", idle_sb)
+		btn.add_theme_stylebox_override(&"hover", hov_sb)
+		btn.add_theme_stylebox_override(&"pressed", hov_sb)
+		_tab_bars[idx].color = Color(0.0, 0.0, 0.0, 0.0)
+		_tab_labels[idx].add_theme_color_override(&"font_color", UIThemeHelper.TEXT_MUTED)
+	btn.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
+	_tab_icons[idx].queue_redraw()
 
 
 func sync_from_config() -> void:
@@ -146,13 +202,13 @@ func sync_from_config() -> void:
 		return
 	_syncing = true
 
-	UIThemeHelper.apply_cyan_button(aim_gyro_btn, cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE, 10)
-	UIThemeHelper.apply_cyan_button(aim_touch_btn, cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG, 10)
-	UIThemeHelper.apply_cyan_button(aim_hybrid_btn, cfg.aim_mode == GameConfigManager.AimMode.HYBRID, 10)
+	UIThemeHelper.apply_segmented_option(aim_gyro_btn, cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE, 8)
+	UIThemeHelper.apply_segmented_option(aim_touch_btn, cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG, 8)
+	UIThemeHelper.apply_segmented_option(aim_hybrid_btn, cfg.aim_mode == GameConfigManager.AimMode.HYBRID, 8)
 	if _gyro_row != null:
-		_gyro_row.modulate.a = 0.55 if cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG else 1.0
+		_gyro_row.modulate.a = 0.52 if cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG else 1.0
 	if _touch_aim_row != null:
-		_touch_aim_row.modulate.a = 0.55 if cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE else 1.0
+		_touch_aim_row.modulate.a = 0.52 if cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE else 1.0
 
 	gyro_sens_slider.value = cfg.gyro_sensitivity
 	_gyro_sens_val.text = "%.2fx" % cfg.gyro_sensitivity
@@ -183,11 +239,11 @@ func sync_from_config() -> void:
 	_ambience_vol_val.text = "%d%%" % int(roundf(cfg.ambience_volume * 100.0))
 	mute_all_check.button_pressed = cfg.mute_all
 
-	UIThemeHelper.apply_cyan_button(quality_low_btn, cfg.quality_preset == GameConfigManager.QualityPreset.LOW, 10)
-	UIThemeHelper.apply_cyan_button(quality_med_btn, cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM, 10)
-	UIThemeHelper.apply_cyan_button(quality_high_btn, cfg.quality_preset == GameConfigManager.QualityPreset.HIGH, 10)
-	UIThemeHelper.apply_cyan_button(fps_30_btn, cfg.fps_limit <= 30, 10)
-	UIThemeHelper.apply_cyan_button(fps_60_btn, cfg.fps_limit > 30, 10)
+	UIThemeHelper.apply_segmented_option(quality_low_btn, cfg.quality_preset == GameConfigManager.QualityPreset.LOW, 8)
+	UIThemeHelper.apply_segmented_option(quality_med_btn, cfg.quality_preset == GameConfigManager.QualityPreset.MEDIUM, 8)
+	UIThemeHelper.apply_segmented_option(quality_high_btn, cfg.quality_preset == GameConfigManager.QualityPreset.HIGH, 8)
+	UIThemeHelper.apply_segmented_option(fps_30_btn, cfg.fps_limit <= 30, 8)
+	UIThemeHelper.apply_segmented_option(fps_60_btn, cfg.fps_limit > 30, 8)
 	brightness_slider.value = cfg.brightness_exposure
 	_brightness_val.text = "%.2f" % cfg.brightness_exposure
 
@@ -206,7 +262,7 @@ func _refresh_about_scores_text() -> void:
 	var h_s := cfg.get_best_score(GameConfigManager.DifficultyMode.HARD)
 	var h_st := cfg.get_best_stars(GameConfigManager.DifficultyMode.HARD)
 	_about_scores_summary.text = (
-		"Saved Records — Easy: %06d (%d/3★)  •  Normal: %06d (%d/3★)  •  Hard: %06d (%d/3★)"
+		"Best Records — Easy: %06d (%d/3★)  •  Normal: %06d (%d/3★)  •  Hard: %06d (%d/3★)"
 		% [e_s, e_st, n_s, n_st, h_s, h_st]
 	)
 
@@ -216,20 +272,48 @@ func _build_tabs_ui() -> void:
 	for i in range(tab_names.size()):
 		var tbtn := Button.new()
 		tbtn.name = "%sTabBtn" % tab_names[i].capitalize()
-		tbtn.text = tab_names[i]
-		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tbtn.custom_minimum_size = Vector2(0, 42)
-		tbtn.add_theme_font_size_override(&"font_size", 15)
-		UIThemeHelper.apply_cyan_button(tbtn, i == 0, 10)
-		var captured := i
-		tbtn.pressed.connect(func() -> void: select_tab(captured))
-		tab_buttons_row.add_child(tbtn)
+		tbtn.custom_minimum_size = Vector2(0, 46)
+		tbtn.focus_mode = Control.FOCUS_NONE
+		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override(&"separation", 10)
+		tbtn.add_child(row)
+
+		var bar := ColorRect.new()
+		bar.custom_minimum_size = Vector2(4, 0)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(bar)
+
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(22, 22)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var captured_i := i
+		icon.draw.connect(func() -> void: _draw_tab_icon(_tab_icons[captured_i], captured_i, captured_i == _active_tab))
+		row.add_child(icon)
+
+		var lbl := Label.new()
+		lbl.text = tab_names[i]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.add_theme_font_size_override(&"font_size", 15)
+		row.add_child(lbl)
+
+		tbtn.pressed.connect(func() -> void: select_tab(captured_i))
+		tab_buttons_col.add_child(tbtn)
 		_tab_buttons.append(tbtn)
+		_tab_bars.append(bar)
+		_tab_icons.append(icon)
+		_tab_labels.append(lbl)
 
 		var page := VBoxContainer.new()
 		page.name = "%sPage" % tab_names[i].capitalize()
 		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		page.add_theme_constant_override(&"separation", 10)
+		page.add_theme_constant_override(&"separation", 14)
 		page.visible = i == 0
 		tab_body_holder.add_child(page)
 		_tab_pages.append(page)
@@ -240,148 +324,185 @@ func _build_tabs_ui() -> void:
 	_build_about_tab(_tab_pages[TabIndex.ABOUT])
 
 
-func _build_controls_tab(page: VBoxContainer) -> void:
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override(&"separation", 8)
-	page.add_child(mode_row)
-	var mode_lbl := _make_row_label("Aiming Mode")
-	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mode_row.add_child(mode_lbl)
-	aim_gyro_btn = _make_pill_option("Gyroscope", 112)
-	aim_touch_btn = _make_pill_option("Touch Drag", 118)
-	aim_hybrid_btn = _make_pill_option("Hybrid", 96)
-	mode_row.add_child(aim_gyro_btn)
-	mode_row.add_child(aim_touch_btn)
-	mode_row.add_child(aim_hybrid_btn)
+func _draw_tab_icon(ctrl: Control, tab_idx: int, active: bool) -> void:
+	var c := ctrl.size * 0.5
+	var col := UIThemeHelper.CYAN_GLOW if active else UIThemeHelper.TEXT_MUTED
+	if tab_idx == TabIndex.CONTROLS:
+		ctrl.draw_arc(c, 7.0, 0.0, TAU, 20, col, 1.8, true)
+		ctrl.draw_circle(c, 2.0, col)
+		ctrl.draw_line(c + Vector2(-9.5, 0.0), c + Vector2(-4.5, 0.0), col, 1.8, true)
+		ctrl.draw_line(c + Vector2(4.5, 0.0), c + Vector2(9.5, 0.0), col, 1.8, true)
+		ctrl.draw_line(c + Vector2(0.0, -9.5), c + Vector2(0.0, -4.5), col, 1.8, true)
+		ctrl.draw_line(c + Vector2(0.0, 4.5), c + Vector2(0.0, 9.5), col, 1.8, true)
+	elif tab_idx == TabIndex.AUDIO:
+		ctrl.draw_colored_polygon(PackedVector2Array([
+			c + Vector2(-8.0, -3.5),
+			c + Vector2(-4.0, -3.5),
+			c + Vector2(1.0, -7.5),
+			c + Vector2(1.0, 7.5),
+			c + Vector2(-4.0, 3.5),
+			c + Vector2(-8.0, 3.5),
+		]), col)
+		ctrl.draw_arc(c + Vector2(1.0, 0.0), 4.5, -0.75, 0.75, 10, col, 1.8, true)
+		ctrl.draw_arc(c + Vector2(1.0, 0.0), 8.0, -0.75, 0.75, 12, col, 1.8, true)
+	elif tab_idx == TabIndex.GRAPHICS:
+		ctrl.draw_rect(Rect2(c.x - 9.0, c.y - 7.0, 18.0, 12.0), col, false, 1.8)
+		ctrl.draw_line(c + Vector2(-4.0, 8.0), c + Vector2(4.0, 8.0), col, 2.0, true)
+		ctrl.draw_line(c + Vector2(0.0, 5.0), c + Vector2(0.0, 8.0), col, 1.8, true)
+	elif tab_idx == TabIndex.ABOUT:
+		ctrl.draw_arc(c, 8.5, 0.0, TAU, 24, col, 1.8, true)
+		ctrl.draw_circle(c + Vector2(0.0, -4.0), 1.3, col)
+		ctrl.draw_line(c + Vector2(0.0, -1.0), c + Vector2(0.0, 5.0), col, 2.0, true)
 
-	var s1 := _add_slider_row(page, "Gyro Sensitivity", 0.4, 3.0, 0.05, 1.2)
+
+func _build_controls_tab(page: VBoxContainer) -> void:
+	var is_pc := GameConfigManager.is_pc_platform()
+
+	var aim_card := _add_section_card(page, "AIMING & SENSITIVITY")
+	var aim_segs := _add_segmented_row(aim_card, "Aiming Mode", [
+		{"text": "Gyroscope", "width": 106},
+		{"text": "Touch Drag", "width": 112},
+		{"text": "Hybrid", "width": 88},
+	])
+	aim_gyro_btn = aim_segs[0]
+	aim_touch_btn = aim_segs[1]
+	aim_hybrid_btn = aim_segs[2]
+	_add_divider(aim_card)
+
+	var s1 := _add_slider_row(aim_card, "Gyro Sensitivity", 0.4, 3.0, 0.05, 1.2)
 	_gyro_row = s1["row"] as Control
 	gyro_sens_slider = s1["slider"]
 	_gyro_sens_val = s1["value"]
 
-	var st := _add_slider_row(page, "Touch Aim Sensitivity", 0.4, 2.5, 0.05, 1.0)
+	var st := _add_slider_row(aim_card, "Touch Aim Sensitivity", 0.4, 2.5, 0.05, 1.0)
 	_touch_aim_row = st["row"] as Control
 	touch_aim_sens_slider = st["slider"]
 	_touch_aim_sens_val = st["value"]
 
-	var s2 := _add_slider_row(page, "ADS Scope Sensitivity", 0.2, 0.9, 0.05, 0.45)
+	var s2 := _add_slider_row(aim_card, "ADS Scope Sensitivity", 0.2, 0.9, 0.05, 0.45)
 	ads_sens_slider = s2["slider"]
 	_ads_sens_val = s2["value"]
 
-	invert_x_check = _add_toggle_row(page, "Invert Gyro Left / Right")
-	invert_y_check = _add_toggle_row(page, "Invert Gyro Up / Down")
-	vibration_check = _add_toggle_row(page, "Vibration / Haptic Feedback")
-	recoil_shake_check = _add_toggle_row(page, "Camera Recoil Shake")
-
-	var s3 := _add_slider_row(page, "Touch Button Size", 0.8, 1.3, 0.05, 1.0)
-	touch_size_slider = s3["slider"]
-	_touch_size_val = s3["value"]
-
-	var s4 := _add_slider_row(page, "Touch Button Opacity", 0.5, 1.0, 0.05, 1.0)
-	touch_opacity_slider = s4["slider"]
-	_touch_opacity_val = s4["value"]
-
-	var is_pc := GameConfigManager.is_pc_platform()
-	var s5 := _add_slider_row(page, "Mouse Sensitivity (PC)", 0.4, 2.5, 0.05, 1.0)
+	var s5 := _add_slider_row(aim_card, "Mouse Sensitivity (PC)", 0.4, 2.5, 0.05, 1.0)
 	mouse_sens_slider = s5["slider"]
 	_mouse_sens_val = s5["value"]
 	(s5["row"] as Control).visible = is_pc
 
-	fullscreen_check = _add_toggle_row(page, "Fullscreen Display (PC)")
-	fullscreen_check.visible = is_pc
+	var gyro_card := _add_section_card(page, "GYRO & HAPTICS")
+	invert_x_check = _add_toggle_row(gyro_card, "Invert Gyro Left / Right")["toggle"] as NeonToggleSwitch
+	_add_divider(gyro_card)
+	invert_y_check = _add_toggle_row(gyro_card, "Invert Gyro Up / Down")["toggle"] as NeonToggleSwitch
+	_add_divider(gyro_card)
+	vibration_check = _add_toggle_row(gyro_card, "Vibration / Haptic Feedback")["toggle"] as NeonToggleSwitch
+	_add_divider(gyro_card)
+	recoil_shake_check = _add_toggle_row(gyro_card, "Camera Recoil Shake")["toggle"] as NeonToggleSwitch
 
-	var ctrl_actions := HBoxContainer.new()
-	ctrl_actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctrl_actions.add_theme_constant_override(&"separation", 12)
-	page.add_child(ctrl_actions)
+	var hud_card := _add_section_card(page, "HUD LAYOUT")
+	var s3 := _add_slider_row(hud_card, "Touch Button Size", 0.8, 1.3, 0.05, 1.0)
+	touch_size_slider = s3["slider"]
+	_touch_size_val = s3["value"]
+
+	var s4 := _add_slider_row(hud_card, "Touch Button Opacity", 0.5, 1.0, 0.05, 1.0)
+	touch_opacity_slider = s4["slider"]
+	_touch_opacity_val = s4["value"]
+	_add_divider(hud_card)
+
+	var layout_desc := Label.new()
+	layout_desc.text = "Reposition, resize & adjust opacity of FIRE, AIM, RELOAD, and GYRO controls on screen."
+	layout_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout_desc.add_theme_font_size_override(&"font_size", 12)
+	layout_desc.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_MUTED)
+	hud_card.add_child(layout_desc)
 
 	customize_hud_btn = Button.new()
 	customize_hud_btn.name = "CustomizeHudLayoutButton"
 	customize_hud_btn.text = "CUSTOMIZE HUD LAYOUT"
-	customize_hud_btn.custom_minimum_size = Vector2(248, 42)
+	customize_hud_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	customize_hud_btn.custom_minimum_size = Vector2(0, 44)
 	customize_hud_btn.add_theme_font_size_override(&"font_size", 15)
 	UIThemeHelper.apply_cyan_button(customize_hud_btn, true, 10)
-	ctrl_actions.add_child(customize_hud_btn)
+	hud_card.add_child(customize_hud_btn)
 
-	controls_reset_btn = Button.new()
+	_pc_display_card = _add_section_card(page, "PC DISPLAY")
+	var fs_row := _add_toggle_row(_pc_display_card, "Fullscreen Display (PC)")
+	fullscreen_check = fs_row["toggle"] as NeonToggleSwitch
+	fullscreen_check.visible = is_pc
+	_pc_display_card.visible = is_pc
+
+	controls_reset_btn = _add_reset_row(page, "Reset Tab to Default")
 	controls_reset_btn.name = "ControlsResetButton"
-	controls_reset_btn.text = "RESET TO DEFAULT"
-	controls_reset_btn.custom_minimum_size = Vector2(210, 42)
-	controls_reset_btn.add_theme_font_size_override(&"font_size", 15)
-	UIThemeHelper.apply_cyan_button(controls_reset_btn, false, 10)
-	ctrl_actions.add_child(controls_reset_btn)
 
 
 func _build_audio_tab(page: VBoxContainer) -> void:
-	var m := _add_slider_row(page, "Master Volume", 0.0, 1.0, 0.05, 1.0)
+	var ch_card := _add_section_card(page, "MASTER & CHANNELS")
+	var m := _add_slider_row(ch_card, "Master Volume", 0.0, 1.0, 0.05, 1.0)
 	master_vol_slider = m["slider"]
 	_master_vol_val = m["value"]
 
-	var sfx := _add_slider_row(page, "SFX Volume (Shotgun & Ducks)", 0.0, 1.0, 0.05, 1.0)
+	var sfx := _add_slider_row(ch_card, "SFX Volume (Shotgun & Ducks)", 0.0, 1.0, 0.05, 1.0)
 	sfx_vol_slider = sfx["slider"]
 	_sfx_vol_val = sfx["value"]
 
-	var amb := _add_slider_row(page, "Lake Ambience Volume", 0.0, 1.0, 0.05, 1.0)
+	var amb := _add_slider_row(ch_card, "Lake Ambience Volume", 0.0, 1.0, 0.05, 1.0)
 	ambience_vol_slider = amb["slider"]
 	_ambience_vol_val = amb["value"]
 
-	mute_all_check = _add_toggle_row(page, "Mute All Audio")
-	audio_reset_btn = _add_reset_row(page, "RESET TO DEFAULT")
+	var mute_card := _add_section_card(page, "AUDIO OUTPUT")
+	mute_all_check = _add_toggle_row(mute_card, "Mute All Audio")["toggle"] as NeonToggleSwitch
+
+	audio_reset_btn = _add_reset_row(page, "Reset Tab to Default")
 
 
 func _build_graphics_tab(page: VBoxContainer) -> void:
-	var q_row := HBoxContainer.new()
-	q_row.add_theme_constant_override(&"separation", 10)
-	page.add_child(q_row)
-	var q_lbl := _make_row_label("Quality Preset")
-	q_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	q_row.add_child(q_lbl)
-	quality_low_btn = _make_pill_option("LOW", 92)
-	quality_med_btn = _make_pill_option("MEDIUM", 102)
-	quality_high_btn = _make_pill_option("HIGH", 92)
-	q_row.add_child(quality_low_btn)
-	q_row.add_child(quality_med_btn)
-	q_row.add_child(quality_high_btn)
+	var perf_card := _add_section_card(page, "DISPLAY & PERFORMANCE")
+	var q_segs := _add_segmented_row(perf_card, "Quality", [
+		{"text": "Low", "width": 86},
+		{"text": "Medium", "width": 98},
+		{"text": "High", "width": 86},
+	])
+	quality_low_btn = q_segs[0]
+	quality_med_btn = q_segs[1]
+	quality_high_btn = q_segs[2]
+	_add_divider(perf_card)
 
-	var fps_row := HBoxContainer.new()
-	fps_row.add_theme_constant_override(&"separation", 10)
-	page.add_child(fps_row)
-	var fps_lbl := _make_row_label("FPS Limit")
-	fps_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fps_row.add_child(fps_lbl)
-	fps_30_btn = _make_pill_option("30 FPS Battery Saver", 178)
-	fps_60_btn = _make_pill_option("60 FPS", 96)
-	fps_row.add_child(fps_30_btn)
-	fps_row.add_child(fps_60_btn)
+	var fps_segs := _add_segmented_row(perf_card, "FPS Limit", [
+		{"text": "30 FPS", "width": 106},
+		{"text": "60 FPS", "width": 106},
+	])
+	fps_30_btn = fps_segs[0]
+	fps_60_btn = fps_segs[1]
 
-	var b := _add_slider_row(page, "Brightness / Exposure", 0.85, 1.25, 0.01, 1.10)
+	var bright_card := _add_section_card(page, "BRIGHTNESS & EXPOSURE")
+	var b := _add_slider_row(bright_card, "Brightness / Exposure", 0.85, 1.25, 0.01, 1.10)
 	brightness_slider = b["slider"]
 	_brightness_val = b["value"]
 
-	graphics_reset_btn = _add_reset_row(page, "RESET TO DEFAULT")
+	graphics_reset_btn = _add_reset_row(page, "Reset Tab to Default")
 
 
 func _build_about_tab(page: VBoxContainer) -> void:
-	var info_card := PanelContainer.new()
-	info_card.add_theme_stylebox_override(&"panel", UIThemeHelper.make_glass_panel_style(14, 0.72, UIThemeHelper.CYAN_SOFT))
-	page.add_child(info_card)
+	# Centered Hero Card
+	var hero_card := PanelContainer.new()
+	hero_card.add_theme_stylebox_override(&"panel", UIThemeHelper.make_section_card_style(14))
+	page.add_child(hero_card)
 
-	var m := MarginContainer.new()
-	m.add_theme_constant_override(&"margin_left", 16)
-	m.add_theme_constant_override(&"margin_top", 12)
-	m.add_theme_constant_override(&"margin_right", 16)
-	m.add_theme_constant_override(&"margin_bottom", 12)
-	info_card.add_child(m)
+	var hm := MarginContainer.new()
+	hm.add_theme_constant_override(&"margin_left", 20)
+	hm.add_theme_constant_override(&"margin_top", 18)
+	hm.add_theme_constant_override(&"margin_right", 20)
+	hm.add_theme_constant_override(&"margin_bottom", 18)
+	hero_card.add_child(hm)
 
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override(&"separation", 14)
-	m.add_child(hdr)
+	var hv := VBoxContainer.new()
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_theme_constant_override(&"separation", 8)
+	hm.add_child(hv)
 
 	var logo_frame := PanelContainer.new()
-	logo_frame.custom_minimum_size = Vector2(74, 74)
-	logo_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	logo_frame.add_theme_stylebox_override(&"panel", UIThemeHelper.make_glass_panel_style(12, 0.85, UIThemeHelper.CYAN_GLOW))
-	hdr.add_child(logo_frame)
+	logo_frame.custom_minimum_size = Vector2(76, 76)
+	logo_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo_frame.add_theme_stylebox_override(&"panel", UIThemeHelper.make_glass_panel_style(14, 0.92, UIThemeHelper.CYAN_GLOW))
+	hv.add_child(logo_frame)
 
 	var logo_pad := MarginContainer.new()
 	logo_pad.add_theme_constant_override(&"margin_left", 6)
@@ -396,71 +517,71 @@ func _build_about_tab(page: VBoxContainer) -> void:
 	logo_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo_pad.add_child(logo_tex)
 
-	var iv := VBoxContainer.new()
-	iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	iv.add_theme_constant_override(&"separation", 3)
-	hdr.add_child(iv)
-
 	var title := Label.new()
 	title.text = "DUCK HUNT 3D"
-	title.add_theme_font_size_override(&"font_size", 20)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override(&"font_size", 22)
 	title.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_WHITE)
-	iv.add_child(title)
+	hv.add_child(title)
 
 	about_version_label = Label.new()
 	about_version_label.text = "%s • Built with Godot 4" % GameHUD.APP_VERSION
+	about_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	about_version_label.add_theme_font_size_override(&"font_size", 14)
 	about_version_label.add_theme_color_override(&"font_color", UIThemeHelper.CYAN_GLOW)
-	iv.add_child(about_version_label)
+	hv.add_child(about_version_label)
 
 	about_dev_label = Label.new()
 	about_dev_label.text = "Developed by %s • %s" % [GameHUD.DEVELOPER_NAME, GameHUD.STUDIO_NAME]
+	about_dev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	about_dev_label.add_theme_font_size_override(&"font_size", 15)
 	about_dev_label.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_WHITE)
-	iv.add_child(about_dev_label)
+	hv.add_child(about_dev_label)
+
+	var priv_pill := PanelContainer.new()
+	priv_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	priv_pill.add_theme_stylebox_override(&"panel", UIThemeHelper.make_button_style(Color(0.05, 0.20, 0.16, 0.85), Color(0.28, 0.88, 0.65, 0.65), 14, 0.0))
+	hv.add_child(priv_pill)
+
+	var pm := MarginContainer.new()
+	pm.add_theme_constant_override(&"margin_left", 14)
+	pm.add_theme_constant_override(&"margin_top", 5)
+	pm.add_theme_constant_override(&"margin_right", 14)
+	pm.add_theme_constant_override(&"margin_bottom", 5)
+	priv_pill.add_child(pm)
 
 	about_privacy_label = Label.new()
 	about_privacy_label.text = "100% Offline • No ads, no tracking, zero personal data collected"
-	about_privacy_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	about_privacy_label.add_theme_font_size_override(&"font_size", 13)
-	about_privacy_label.add_theme_color_override(&"font_color", Color(0.56, 0.94, 0.78, 0.95))
-	iv.add_child(about_privacy_label)
+	about_privacy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about_privacy_label.add_theme_font_size_override(&"font_size", 12)
+	about_privacy_label.add_theme_color_override(&"font_color", Color(0.62, 0.96, 0.80, 1.0))
+	pm.add_child(about_privacy_label)
 
-	about_credits_label = Label.new()
-	about_credits_label.text = "Sky HDRI: Poly Haven (CC0) • 3D Models: Sketchfab Creators"
-	about_credits_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	about_credits_label.add_theme_font_size_override(&"font_size", 12)
-	about_credits_label.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_MUTED)
-	iv.add_child(about_credits_label)
-
-	# Support Indie Development Card
-	var support_box := VBoxContainer.new()
-	support_box.add_theme_constant_override(&"separation", 6)
-	page.add_child(support_box)
-
+	# Support & Links Section Card
+	var support_card := _add_section_card(page, "SUPPORT & CREDITS")
 	var coffee_wrap := HBoxContainer.new()
 	coffee_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
-	support_box.add_child(coffee_wrap)
+	support_card.add_child(coffee_wrap)
 
 	coffee_btn = Button.new()
 	coffee_btn.name = "BuyMeACoffeeButton"
 	coffee_btn.text = "☕ Buy Me a Coffee"
 	coffee_btn.custom_minimum_size = Vector2(310, 46)
-	coffee_btn.add_theme_font_size_override(&"font_size", 17)
+	coffee_btn.add_theme_font_size_override(&"font_size", 16)
 	UIThemeHelper.apply_amber_pill_button(coffee_btn, 23)
 	coffee_wrap.add_child(coffee_btn)
 
 	var coffee_sub := Label.new()
 	coffee_sub.text = "Enjoying the game? Support indie development!"
 	coffee_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	coffee_sub.add_theme_font_size_override(&"font_size", 13)
+	coffee_sub.add_theme_font_size_override(&"font_size", 12)
 	coffee_sub.add_theme_color_override(&"font_color", Color(1.0, 0.89, 0.56, 0.95))
-	support_box.add_child(coffee_sub)
+	support_card.add_child(coffee_sub)
 
 	var links_row := HBoxContainer.new()
 	links_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	links_row.add_theme_constant_override(&"separation", 12)
-	support_box.add_child(links_row)
+	support_card.add_child(links_row)
 
 	github_btn = Button.new()
 	github_btn.name = "GitHubButton"
@@ -478,16 +599,26 @@ func _build_about_tab(page: VBoxContainer) -> void:
 	UIThemeHelper.apply_cyan_button(feedback_btn, false, 10)
 	links_row.add_child(feedback_btn)
 
+	about_credits_label = Label.new()
+	about_credits_label.text = "Sky HDRI: Poly Haven (CC0) • 3D Models: Sketchfab Creators"
+	about_credits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about_credits_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about_credits_label.add_theme_font_size_override(&"font_size", 12)
+	about_credits_label.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_MUTED)
+	support_card.add_child(about_credits_label)
+
+	# Records & Reset Card
+	var data_card := _add_section_card(page, "SAVED DATA")
 	_about_scores_summary = Label.new()
 	_about_scores_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_about_scores_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_about_scores_summary.add_theme_font_size_override(&"font_size", 13)
 	_about_scores_summary.add_theme_color_override(&"font_color", UIThemeHelper.GOLD_ACCENT)
-	page.add_child(_about_scores_summary)
+	data_card.add_child(_about_scores_summary)
 
 	var danger_row := HBoxContainer.new()
 	danger_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_child(danger_row)
+	data_card.add_child(danger_row)
 
 	reset_scores_btn = Button.new()
 	reset_scores_btn.name = "ResetBestScoresButton"
@@ -508,7 +639,7 @@ func _build_confirm_reset_dialog() -> void:
 	var scrim := Panel.new()
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var scrim_sb := StyleBoxFlat.new()
-	scrim_sb.bg_color = Color(0.02, 0.04, 0.08, 0.72)
+	scrim_sb.bg_color = Color(0.02, 0.04, 0.08, 0.78)
 	scrim.add_theme_stylebox_override(&"panel", scrim_sb)
 	confirm_reset_overlay.add_child(scrim)
 
@@ -712,41 +843,123 @@ func _connect_actions() -> void:
 	)
 
 
+func _add_section_card(parent: VBoxContainer, header_title: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(&"panel", UIThemeHelper.make_section_card_style(12))
+	parent.add_child(card)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override(&"margin_left", 16)
+	margin.add_theme_constant_override(&"margin_top", 14)
+	margin.add_theme_constant_override(&"margin_right", 16)
+	margin.add_theme_constant_override(&"margin_bottom", 14)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 10)
+	margin.add_child(vbox)
+
+	var hdr := Label.new()
+	hdr.text = header_title.to_upper()
+	hdr.add_theme_font_size_override(&"font_size", 12)
+	hdr.add_theme_color_override(&"font_color", UIThemeHelper.CYAN_GLOW)
+	vbox.add_child(hdr)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.color = Color(0.118, 0.227, 0.373, 0.72)
+	vbox.add_child(sep)
+
+	return vbox
+
+
+func _add_divider(card_vbox: VBoxContainer) -> void:
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.color = Color(0.118, 0.227, 0.373, 0.45)
+	card_vbox.add_child(sep)
+
+
 func _make_row_label(text_str: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text_str
-	lbl.add_theme_font_size_override(&"font_size", 16)
+	lbl.add_theme_font_size_override(&"font_size", 15)
 	lbl.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_WHITE)
 	return lbl
 
 
-func _make_pill_option(text_str: String, min_w: int) -> Button:
-	var btn := Button.new()
-	btn.text = text_str
-	btn.custom_minimum_size = Vector2(min_w, 38)
-	btn.add_theme_font_size_override(&"font_size", 14)
-	UIThemeHelper.apply_cyan_button(btn, false, 10)
-	return btn
+func _add_segmented_row(parent: VBoxContainer, label_text: String, options: Array) -> Array[Button]:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	parent.add_child(row)
+
+	var lbl := _make_row_label(label_text)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+
+	var capsule := PanelContainer.new()
+	capsule.add_theme_stylebox_override(&"panel", UIThemeHelper.make_capsule_style(10))
+	row.add_child(capsule)
+
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override(&"margin_left", 4)
+	pad.add_theme_constant_override(&"margin_top", 4)
+	pad.add_theme_constant_override(&"margin_right", 4)
+	pad.add_theme_constant_override(&"margin_bottom", 4)
+	capsule.add_child(pad)
+
+	var segs_box := HBoxContainer.new()
+	segs_box.add_theme_constant_override(&"separation", 4)
+	pad.add_child(segs_box)
+
+	var btns: Array[Button] = []
+	for opt in options:
+		var b := Button.new()
+		b.text = str(opt["text"])
+		b.custom_minimum_size = Vector2(int(opt["width"]), 34)
+		b.add_theme_font_size_override(&"font_size", 13)
+		UIThemeHelper.apply_segmented_option(b, false, 8)
+		segs_box.add_child(b)
+		btns.append(b)
+	return btns
 
 
 func _add_slider_row(parent: VBoxContainer, label_text: String, min_v: float, max_v: float, step_v: float, def_v: float) -> Dictionary:
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 2)
+	box.add_theme_constant_override(&"separation", 4)
 	parent.add_child(box)
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override(&"separation", 10)
 	box.add_child(hdr)
+
 	var lbl := _make_row_label(label_text)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(lbl)
 
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(72, 26)
+	badge.add_theme_stylebox_override(&"panel", UIThemeHelper.make_capsule_style(8))
+	hdr.add_child(badge)
+
+	var bm := MarginContainer.new()
+	bm.add_theme_constant_override(&"margin_left", 8)
+	bm.add_theme_constant_override(&"margin_top", 2)
+	bm.add_theme_constant_override(&"margin_right", 8)
+	bm.add_theme_constant_override(&"margin_bottom", 2)
+	badge.add_child(bm)
+
 	var val_lbl := Label.new()
-	val_lbl.add_theme_font_size_override(&"font_size", 16)
-	val_lbl.add_theme_color_override(&"font_color", UIThemeHelper.GOLD_ACCENT)
-	hdr.add_child(val_lbl)
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	val_lbl.add_theme_font_size_override(&"font_size", 13)
+	val_lbl.add_theme_color_override(&"font_color", UIThemeHelper.CYAN_GLOW)
+	bm.add_child(val_lbl)
 
 	var slider := HSlider.new()
-	slider.custom_minimum_size = Vector2(0, 28)
+	slider.custom_minimum_size = Vector2(0, 32)
 	slider.min_value = min_v
 	slider.max_value = max_v
 	slider.step = step_v
@@ -757,26 +970,31 @@ func _add_slider_row(parent: VBoxContainer, label_text: String, min_v: float, ma
 	return {"row": box, "slider": slider, "value": val_lbl}
 
 
-func _add_toggle_row(parent: VBoxContainer, label_text: String) -> CheckButton:
-	var cb := CheckButton.new()
-	cb.text = label_text
-	cb.custom_minimum_size = Vector2(0, 38)
-	cb.focus_mode = Control.FOCUS_NONE
-	cb.add_theme_font_size_override(&"font_size", 16)
-	cb.add_theme_color_override(&"font_color", UIThemeHelper.TEXT_WHITE)
-	parent.add_child(cb)
-	return cb
+func _add_toggle_row(parent: VBoxContainer, label_text: String) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(0, 34)
+	row.add_theme_constant_override(&"separation", 12)
+	parent.add_child(row)
+
+	var lbl := _make_row_label(label_text)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+
+	var toggle := NeonToggleSwitch.new()
+	row.add_child(toggle)
+	return {"row": row, "toggle": toggle}
 
 
 func _add_reset_row(parent: VBoxContainer, label_text: String) -> Button:
 	var wrap := HBoxContainer.new()
-	wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	wrap.alignment = BoxContainer.ALIGNMENT_END
 	parent.add_child(wrap)
 
 	var btn := Button.new()
 	btn.text = label_text
-	btn.custom_minimum_size = Vector2(230, 42)
-	btn.add_theme_font_size_override(&"font_size", 15)
-	UIThemeHelper.apply_cyan_button(btn, false, 10)
+	btn.custom_minimum_size = Vector2(210, 40)
+	btn.add_theme_font_size_override(&"font_size", 14)
+	UIThemeHelper.apply_muted_reset_button(btn, 10)
 	wrap.add_child(btn)
 	return btn

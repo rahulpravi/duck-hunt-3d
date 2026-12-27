@@ -203,6 +203,8 @@ func _ready() -> void:
 	var is_pc := GameConfigManager.is_pc_platform()
 	desktop_hint_label.visible = is_pc
 	home_exit_button.visible = is_pc
+	var is_touch_device := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+	touch_aim_pad.mouse_filter = Control.MOUSE_FILTER_STOP if is_touch_device else Control.MOUSE_FILTER_PASS
 
 	refresh_difficulty_ui()
 	apply_touch_layout_settings()
