@@ -328,6 +328,10 @@ func _connect_signals() -> void:
 			if player != null and _game_state == GameState.PLAYING:
 				player.recenter_gyro()
 		)
+		hud.touch_aim_dragged.connect(func(delta_px: Vector2) -> void:
+			if player != null and _game_state == GameState.PLAYING:
+				player.apply_touch_drag_delta(delta_px)
+		)
 		hud.pause_pressed.connect(pause_game)
 		hud.play_pressed.connect(start_new_game)
 		hud.play_again_pressed.connect(start_new_game)
@@ -1052,7 +1056,9 @@ func _apply_graphics_settings() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _game_state == GameState.PAUSED and event.is_action_pressed("ui_cancel"):
 		if hud != null:
-			if hud.is_settings_open() and hud.settings_overlay != null:
+			if hud.is_hud_layout_editor_open():
+				hud.cancel_hud_layout_editor()
+			elif hud.is_settings_open() and hud.settings_overlay != null:
 				if hud.settings_overlay.is_confirm_dialog_open():
 					hud.settings_overlay.close_confirm_dialog()
 				else:

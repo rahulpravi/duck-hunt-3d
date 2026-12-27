@@ -111,6 +111,8 @@ var _custom_shell_a_rest: Vector3 = Vector3(-0.013, 0.0, 0.0)
 var _custom_shell_b_rest: Vector3 = Vector3(0.013, 0.0, 0.0)
 var _second_insert_sfx_played: bool = false
 var _reload_anim_connected: bool = false
+var _aim_mode: int = GameConfigManager.DEFAULT_AIM_MODE
+var _touch_aim_sensitivity: float = GameConfigManager.DEFAULT_TOUCH_AIM_SENSITIVITY
 
 # Spring-damper state variables for realistic procedural recoil recovery.
 var _gun_kick_z: float = 0.0
@@ -190,6 +192,10 @@ func sync_from_config() -> void:
 	invert_gyro_y = cfg.invert_gyro_y
 	_vibration_enabled = cfg.vibration_enabled
 	_camera_recoil_shake = cfg.camera_recoil_shake
+	_aim_mode = cfg.aim_mode
+	_touch_aim_sensitivity = cfg.touch_aim_sensitivity
+	if _aim_mode == GameConfigManager.AimMode.TOUCH_DRAG:
+		_smoothed_gyro = Vector2.ZERO
 
 	var diff_cfg: Dictionary = cfg.get_difficulty_config()
 	pellet_count = int(diff_cfg["pellet_count"])
@@ -339,7 +345,35 @@ func _process(delta: float) -> void:
 	_apply_aim_transforms()
 
 
+func is_gyro_enabled() -> bool:
+	return _aim_mode != GameConfigManager.AimMode.TOUCH_DRAG
+
+
+func is_touch_drag_enabled() -> bool:
+	return _aim_mode != GameConfigManager.AimMode.GYROSCOPE
+
+
+func apply_touch_drag_delta(delta_px: Vector2) -> void:
+	if not _controls_enabled:
+		return
+	if _aim_mode == GameConfigManager.AimMode.GYROSCOPE:
+		return
+	var vp := get_viewport()
+	var vp_h := 720.0
+	if vp != null:
+		vp_h = maxf(320.0, vp.get_visible_rect().size.y)
+	var sens_mult := ads_gyro_multiplier if is_ads_effective() else 1.0
+	var rad_per_px := (1.85 / vp_h) * _touch_aim_sensitivity * sens_mult
+	_yaw_rad -= delta_px.x * rad_per_px
+	_pitch_rad -= delta_px.y * rad_per_px
+	_clamp_aim()
+	_apply_aim_transforms()
+
+
 func _update_gyroscope(delta: float) -> void:
+	if _aim_mode == GameConfigManager.AimMode.TOUCH_DRAG:
+		_smoothed_gyro = Vector2.ZERO
+		return
 	var raw_gyro: Vector3 = Input.get_gyroscope()
 	if raw_gyro == Vector3.ZERO and _smoothed_gyro == Vector2.ZERO:
 		return
@@ -367,13 +401,13 @@ func _update_gyroscope(delta: float) -> void:
 	var pitch_rate := 0.0
 	if _sensors_screen_aligned:
 		# Screen-aligned Android frame: X = horizontal pitch axis, Y = vertical yaw axis.
-		# Tilting phone up raises pitch (+), turning phone right lowers yaw (-).
-		pitch_rate = -raw_gyro.x
+		# Default invert_gyro_y = false matches physical tilt-up -> aim-up on Android devices.
+		pitch_rate = raw_gyro.x
 		yaw_rate = raw_gyro.y
 	else:
 		# Unrotated hardware portrait frame rotated 90 deg into landscape / reverse landscape.
 		yaw_rate = -raw_gyro.x if _reverse_landscape else raw_gyro.x
-		pitch_rate = -raw_gyro.y if _reverse_landscape else raw_gyro.y
+		pitch_rate = raw_gyro.y if _reverse_landscape else -raw_gyro.y
 
 	if invert_gyro_x:
 		yaw_rate = -yaw_rate

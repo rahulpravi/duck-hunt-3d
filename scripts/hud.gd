@@ -6,6 +6,7 @@ signal fire_pressed()
 signal ads_toggled()
 signal reload_pressed()
 signal recenter_pressed()
+signal touch_aim_dragged(delta_px: Vector2)
 signal pause_pressed()
 signal play_pressed()
 signal play_again_pressed()
@@ -60,9 +61,10 @@ const HIT_CORNERS: Array[Vector2] = [
 @onready var round_title_label: Label = $GameplayHUD/TopCenterPanel/VBox/RoundTitleLabel
 @onready var duck_tracker_row: HBoxContainer = $GameplayHUD/TopCenterPanel/VBox/DuckTrackerRow
 
+@onready var touch_aim_pad: Control = $GameplayHUD/TouchAimPad
 @onready var top_right_bar: HBoxContainer = $GameplayHUD/TopRightBar
-@onready var recenter_button: Button = $GameplayHUD/TopRightBar/RecenterButton
-@onready var recenter_visual: Control = $GameplayHUD/TopRightBar/RecenterButton/Visual
+@onready var recenter_button: Button = $GameplayHUD/RecenterButton
+@onready var recenter_visual: Control = $GameplayHUD/RecenterButton/Visual
 @onready var pause_button: Button = $GameplayHUD/TopRightBar/PauseButton
 @onready var pause_visual: Control = $GameplayHUD/TopRightBar/PauseButton/Visual
 
@@ -80,6 +82,9 @@ const HIT_CORNERS: Array[Vector2] = [
 @onready var bottom_right_controls: Control = $GameplayHUD/BottomRightControls
 @onready var fire_button: Button = $GameplayHUD/BottomRightControls/FireButton
 @onready var fire_visual: Control = $GameplayHUD/BottomRightControls/FireButton/Visual
+@onready var dedicated_reload_controls: Control = $GameplayHUD/DedicatedReloadControls
+@onready var dedicated_reload_button: Button = $GameplayHUD/DedicatedReloadControls/DedicatedReloadButton
+@onready var dedicated_reload_visual: Control = $GameplayHUD/DedicatedReloadControls/DedicatedReloadButton/Visual
 
 @onready var round_banner: PanelContainer = $GameplayHUD/RoundBanner
 @onready var round_banner_title: Label = $GameplayHUD/RoundBanner/Margin/VBox/BannerTitle
@@ -137,8 +142,9 @@ const HIT_CORNERS: Array[Vector2] = [
 @onready var pause_settings_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/PauseSettingsButton
 @onready var pause_home_button: Button = $PauseOverlay/Center/PauseCard/Margin/VBox/PauseHomeButton
 
-# Settings Overlay (managed by SettingsPanelController)
+# Settings & HUD Layout Editor Overlays
 @onready var settings_overlay: SettingsPanelController = $SettingsOverlay as SettingsPanelController
+@onready var hud_layout_editor: HudLayoutEditor = $HudLayoutEditorOverlay as HudLayoutEditor
 
 var _ads_blend: float = 0.0
 var _ads_active: bool = false
@@ -171,6 +177,8 @@ var _splash_elapsed: float = 0.0
 var _splash_fading: bool = false
 var _splash_fade_elapsed: float = 0.0
 var _last_opened_url: String = ""
+var _touch_controls_interactive: bool = false
+var _aim_drag_finger_idx: int = -1
 
 
 func _ready() -> void:
@@ -215,6 +223,7 @@ func _connect_custom_draws() -> void:
 	ammo_glass.draw.connect(_on_draw_ammo_glass)
 	shells_canvas.draw.connect(_on_draw_shells_icons)
 	fire_visual.draw.connect(_on_draw_fire_btn)
+	dedicated_reload_visual.draw.connect(_on_draw_dedicated_reload_btn)
 
 	result_stars_canvas.draw.connect(func() -> void:
 		UIThemeHelper.draw_star_row(result_stars_canvas, _result_stars_count, 16.0, 44.0)
@@ -250,13 +259,12 @@ func _connect_buttons() -> void:
 	)
 	ads_button.button_down.connect(func() -> void: ads_toggled.emit())
 	reload_button.button_down.connect(func() -> void: reload_pressed.emit())
+	dedicated_reload_button.button_down.connect(func() -> void: reload_pressed.emit())
 	recenter_button.button_down.connect(func() -> void: recenter_pressed.emit())
 	pause_button.pressed.connect(func() -> void: pause_pressed.emit())
 
-	_wire_secondary_touch(fire_button, fire_pressed)
-	_wire_secondary_touch(ads_button, ads_toggled)
-	_wire_secondary_touch(reload_button, reload_pressed)
-	_wire_secondary_touch(recenter_button, recenter_pressed)
+	# Secondary-finger touch taps (index > 0) are handled cleanly in _input(event),
+	# while primary touch/mouse uses native Button signals.
 
 	# Result Screen buttons
 	next_round_button.pressed.connect(func() -> void: next_round_pressed.emit())
@@ -296,14 +304,72 @@ func _connect_buttons() -> void:
 		settings_overlay.resume_requested.connect(func() -> void: resume_pressed.emit())
 		settings_overlay.home_requested.connect(func() -> void: home_pressed.emit())
 		settings_overlay.external_link_requested.connect(open_external_url)
+		settings_overlay.customize_hud_requested.connect(open_hud_layout_editor)
+	if hud_layout_editor != null:
+		hud_layout_editor.editor_closed.connect(_on_hud_layout_editor_closed)
 
 
-func _wire_secondary_touch(btn: Button, sig: Signal) -> void:
-	btn.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventScreenTouch and event.pressed and event.index > 0:
-			sig.emit()
-			btn.accept_event()
-	)
+func _input(event: InputEvent) -> void:
+	if not _touch_controls_interactive or not gameplay_hud.visible or get_tree().paused:
+		_aim_drag_finger_idx = -1
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			var hit_btn := _find_hud_button_at(st.position)
+			if hit_btn != null:
+				if st.index > 0:
+					_trigger_touch_button(hit_btn)
+					get_viewport().set_input_as_handled()
+				return
+			var cfg := _get_game_config()
+			if cfg != null and cfg.aim_mode != GameConfigManager.AimMode.GYROSCOPE and _aim_drag_finger_idx == -1:
+				_aim_drag_finger_idx = st.index
+				get_viewport().set_input_as_handled()
+		elif st.index == _aim_drag_finger_idx:
+			_aim_drag_finger_idx = -1
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _aim_drag_finger_idx:
+			var cfg := _get_game_config()
+			if cfg != null and cfg.aim_mode != GameConfigManager.AimMode.GYROSCOPE:
+				touch_aim_dragged.emit(sd.relative)
+				get_viewport().set_input_as_handled()
+			else:
+				_aim_drag_finger_idx = -1
+
+
+func _find_hud_button_at(screen_pos: Vector2) -> Button:
+	var candidates: Array[Button] = [
+		fire_button,
+		dedicated_reload_button,
+		reload_button,
+		ads_button,
+		recenter_button,
+		pause_button,
+	]
+	for btn in candidates:
+		if btn != null and btn.is_visible_in_tree() and btn.get_global_rect().has_point(screen_pos):
+			return btn
+	return null
+
+
+func _trigger_touch_button(btn: Button) -> void:
+	if btn.disabled:
+		return
+	if btn == fire_button:
+		_fire_press_flash = 1.0
+		fire_visual.queue_redraw()
+		fire_pressed.emit()
+	elif btn == ads_button:
+		ads_toggled.emit()
+	elif btn == reload_button or btn == dedicated_reload_button:
+		reload_pressed.emit()
+	elif btn == recenter_button:
+		recenter_pressed.emit()
+	elif btn == pause_button:
+		pause_pressed.emit()
 
 
 func _process(delta: float) -> void:
@@ -340,6 +406,7 @@ func _process(delta: float) -> void:
 		if _ammo_pulse_redraw_accum >= 0.05:
 			_ammo_pulse_redraw_accum = 0.0
 			ammo_glass.queue_redraw()
+			dedicated_reload_visual.queue_redraw()
 
 	if _is_reloading:
 		_reload_elapsed = minf(RELOAD_DURATION, _reload_elapsed + dt)
@@ -433,6 +500,10 @@ func show_home_screen() -> void:
 	tutorial_overlay.visible = false
 	if settings_overlay != null:
 		settings_overlay.visible = false
+	if hud_layout_editor != null:
+		hud_layout_editor.visible = false
+	_aim_drag_finger_idx = -1
+	_set_touch_controls_interactive(false)
 	summary_backdrop.visible = false
 	summary_panel.visible = false
 	round_banner.visible = false
@@ -484,6 +555,8 @@ func show_gameplay_hud() -> void:
 	pause_overlay.visible = false
 	if settings_overlay != null:
 		settings_overlay.visible = false
+	if hud_layout_editor != null:
+		hud_layout_editor.visible = false
 	summary_backdrop.visible = false
 	summary_panel.visible = false
 	gameplay_hud.visible = true
@@ -493,11 +566,16 @@ func show_gameplay_hud() -> void:
 
 
 func _set_touch_controls_interactive(interactive: bool) -> void:
+	_touch_controls_interactive = interactive
 	bottom_left_controls.visible = interactive
 	bottom_right_controls.visible = interactive
+	dedicated_reload_controls.visible = interactive
 	ammo_panel.visible = interactive
 	top_right_bar.visible = interactive
 	reticle.visible = interactive
+	if not interactive:
+		_aim_drag_finger_idx = -1
+	_update_recenter_visibility()
 
 
 func show_pause_menu(current_score: int) -> void:
@@ -516,12 +594,16 @@ func hide_pause_and_settings() -> void:
 	if settings_overlay != null:
 		settings_overlay.close_confirm_dialog()
 		settings_overlay.visible = false
+	if hud_layout_editor != null:
+		hud_layout_editor.visible = false
 
 
 func open_settings(from_pause: bool) -> void:
 	_settings_opened_from_pause = from_pause
 	home_overlay.visible = false
 	pause_overlay.visible = false
+	if hud_layout_editor != null:
+		hud_layout_editor.visible = false
 	if settings_overlay != null:
 		settings_overlay.open_panel(from_pause)
 
@@ -533,6 +615,37 @@ func _on_settings_back() -> void:
 		pause_overlay.visible = true
 	else:
 		home_overlay.visible = true
+
+
+func open_hud_layout_editor() -> void:
+	if settings_overlay != null:
+		settings_overlay.close_confirm_dialog()
+		settings_overlay.visible = false
+	pause_overlay.visible = false
+	home_overlay.visible = false
+	if hud_layout_editor != null:
+		hud_layout_editor.open_editor()
+
+
+func cancel_hud_layout_editor() -> void:
+	if hud_layout_editor != null and hud_layout_editor.visible:
+		hud_layout_editor.visible = false
+		_on_hud_layout_editor_closed(false)
+
+
+func _on_hud_layout_editor_closed(saved: bool) -> void:
+	if saved:
+		apply_touch_layout_settings()
+	if settings_overlay != null:
+		settings_overlay.open_panel(_settings_opened_from_pause)
+	elif _settings_opened_from_pause:
+		pause_overlay.visible = true
+	else:
+		home_overlay.visible = true
+
+
+func is_hud_layout_editor_open() -> bool:
+	return hud_layout_editor != null and hud_layout_editor.visible
 
 
 func is_settings_open() -> bool:
@@ -554,26 +667,54 @@ func _select_difficulty(mode: int) -> void:
 	refresh_difficulty_ui()
 
 
+func _is_gyro_recenter_visible() -> bool:
+	var cfg := _get_game_config()
+	return cfg == null or cfg.aim_mode != GameConfigManager.AimMode.TOUCH_DRAG
+
+
+func _update_recenter_visibility() -> void:
+	recenter_button.visible = _touch_controls_interactive and _is_gyro_recenter_visible()
+
+
+func _apply_button_layout(ctrl: Control, layout_entry: Dictionary, base_sz: Vector2, global_scale: float, global_opacity: float) -> void:
+	var ax := clampf(float(layout_entry.get("anchor_x", 0.5)), 0.04, 0.96)
+	var ay := clampf(float(layout_entry.get("anchor_y", 0.5)), 0.05, 0.95)
+	var local_scale := clampf(float(layout_entry.get("scale", 1.0)), 0.70, 1.40)
+	var local_opacity := clampf(float(layout_entry.get("opacity", 1.0)), 0.40, 1.0)
+	var half := base_sz * 0.5
+
+	ctrl.anchor_left = ax
+	ctrl.anchor_right = ax
+	ctrl.anchor_top = ay
+	ctrl.anchor_bottom = ay
+	ctrl.offset_left = -half.x
+	ctrl.offset_top = -half.y
+	ctrl.offset_right = half.x
+	ctrl.offset_bottom = half.y
+	ctrl.pivot_offset = half
+	ctrl.scale = Vector2.ONE * (local_scale * global_scale)
+	ctrl.modulate.a = clampf(local_opacity * global_opacity, 0.1, 1.0)
+
+
 func apply_touch_layout_settings() -> void:
 	var cfg := _get_game_config()
 	if cfg == null:
 		return
-	var sc := Vector2.ONE * cfg.touch_button_size
-	var op := cfg.touch_button_opacity
+	var g_scale := cfg.touch_button_size
+	var g_opacity := cfg.touch_button_opacity
+	var layout := cfg.hud_layout
 
-	bottom_left_controls.pivot_offset = Vector2(0.0, bottom_left_controls.size.y)
-	bottom_left_controls.scale = sc
-	bottom_left_controls.modulate.a = op
-
-	bottom_right_controls.pivot_offset = bottom_right_controls.size
-	bottom_right_controls.scale = sc
-	bottom_right_controls.modulate.a = op
+	_apply_button_layout(bottom_right_controls, layout.get("fire", {}), Vector2(122.0, 122.0), g_scale, g_opacity)
+	_apply_button_layout(bottom_left_controls, layout.get("aim", {}), Vector2(122.0, 122.0), g_scale, g_opacity)
+	_apply_button_layout(dedicated_reload_controls, layout.get("reload", {}), Vector2(88.0, 88.0), g_scale, g_opacity)
+	_apply_button_layout(recenter_button, layout.get("gyro", {}), Vector2(126.0, 48.0), g_scale, g_opacity)
 
 	ammo_panel.pivot_offset = Vector2(ammo_panel.size.x * 0.5, ammo_panel.size.y)
-	ammo_panel.scale = sc
-	ammo_panel.modulate.a = op
+	ammo_panel.scale = Vector2.ONE * g_scale
+	ammo_panel.modulate.a = g_opacity
 
-	top_right_bar.modulate.a = op
+	top_right_bar.modulate.a = g_opacity
+	_update_recenter_visibility()
 
 
 func refresh_difficulty_ui() -> void:
@@ -644,10 +785,13 @@ func set_ammo(shells: int) -> void:
 	_shells_count = clampi(shells, 0, 2)
 	shells_canvas.queue_redraw()
 	ammo_glass.queue_redraw()
+	dedicated_reload_visual.queue_redraw()
 	if not _is_reloading:
 		ammo_status_label.text = "%d / 2 SHELLS" % _shells_count
 		ammo_status_label.modulate = Color(1.0, 0.86, 0.38, 1.0) if _shells_count < 2 else Color(0.97, 0.99, 1.0, 1.0)
-		reload_button.disabled = _shells_count >= 2
+		var cannot_reload := _shells_count >= 2
+		reload_button.disabled = cannot_reload
+		dedicated_reload_button.disabled = cannot_reload
 
 
 func set_reload_stage(stage: int, stage_name: String) -> void:
@@ -659,10 +803,12 @@ func set_reload_stage(stage: int, stage_name: String) -> void:
 		ammo_status_label.text = "RELOADING: %s" % stage_name
 		ammo_status_label.modulate = Color(0.42, 0.90, 1.0, 1.0)
 		reload_button.disabled = true
+		dedicated_reload_button.disabled = true
 	else:
 		reload_bar.value = 0.0
 		set_ammo(_shells_count)
 	ammo_glass.queue_redraw()
+	dedicated_reload_visual.queue_redraw()
 
 
 func update_score(score: int, streak: int, hits: int, shots: int) -> void:
@@ -1096,6 +1242,49 @@ func _draw_single_shell_vector(ctrl: Control, center: Vector2, loaded: bool) -> 
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_hull)
 		ctrl.draw_rect(Rect2(center.x - hw, center.y - 22.0, w, 31.0), empty_rim, false, 1.5)
 		ctrl.draw_rect(Rect2(center.x - hw - 1.0, center.y + 9.0, w + 2.0, 12.0), Color(0.32, 0.36, 0.42, 0.45))
+
+
+func _on_draw_dedicated_reload_btn() -> void:
+	var s := dedicated_reload_visual.size
+	var c := s * 0.5
+	var r := minf(s.x, s.y) * 0.5 - 4.0
+	var needs_reload := _shells_count < 2 and not _is_reloading
+	var pulse := 0.5 + 0.5 * sin(_pulse_time * 6.5)
+
+	var fill_col := Color(0.039, 0.082, 0.141, 0.84)
+	var ring_col := Color(0.22, 0.74, 0.97, 0.62)
+	if _is_reloading:
+		ring_col = Color(0.38, 0.92, 1.0, 1.0)
+		fill_col = Color(0.06, 0.16, 0.28, 0.90)
+	elif needs_reload:
+		ring_col = CYAN_GLOW.lerp(Color(1.0, 0.74, 0.22, 1.0), 0.55 + pulse * 0.45)
+		fill_col = Color(0.08, 0.11, 0.18, 0.88)
+
+	dedicated_reload_visual.draw_circle(c, r, fill_col)
+	dedicated_reload_visual.draw_arc(c, r + 1.0, 0.0, TAU, 48, Color(ring_col.r, ring_col.g, ring_col.b, 0.24), 6.0, true)
+	dedicated_reload_visual.draw_arc(c, r, 0.0, TAU, 48, Color(ring_col.r, ring_col.g, ring_col.b, 0.52), 3.4, true)
+	dedicated_reload_visual.draw_arc(c, r, 0.0, TAU, 48, ring_col, 2.2, true)
+
+	# Crisp clockwise reload arrow centered above "RELOAD" text
+	var ic := Vector2(c.x, c.y - 10.0)
+	var arrow_r := 11.5
+	var arrow_col := Color(1.0, 0.86, 0.42, 1.0) if needs_reload else (Color(0.55, 0.95, 1.0, 1.0) if _is_reloading else Color(0.88, 0.95, 1.0, 0.86))
+	var a_start := -PI * 1.48
+	var a_end := -PI * 0.14
+	dedicated_reload_visual.draw_arc(ic, arrow_r, a_start, a_end, 22, arrow_col, 2.6, true)
+
+	var tip_base := ic + Vector2(cos(a_end), sin(a_end)) * arrow_r
+	var tangent := Vector2(-sin(a_end), cos(a_end))
+	var radial := Vector2(cos(a_end), sin(a_end))
+	dedicated_reload_visual.draw_colored_polygon(PackedVector2Array([
+		tip_base + tangent * 5.2,
+		tip_base - tangent * 2.4 + radial * 5.0,
+		tip_base - tangent * 2.4 - radial * 5.0,
+	]), arrow_col)
+
+	var lbl := dedicated_reload_visual.get_node_or_null("Label") as Label
+	if lbl != null:
+		lbl.modulate = arrow_col
 
 
 func _on_draw_tut_gyro() -> void:

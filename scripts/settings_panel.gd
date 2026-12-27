@@ -8,6 +8,7 @@ signal back_requested()
 signal resume_requested()
 signal home_requested()
 signal external_link_requested(url: String)
+signal customize_hud_requested()
 
 const APP_ICON_TEX: Texture2D = preload("res://icon.svg")
 
@@ -31,8 +32,13 @@ var _syncing: bool = false
 var _from_pause: bool = false
 
 # Controls widgets
+var aim_gyro_btn: Button
+var aim_touch_btn: Button
+var aim_hybrid_btn: Button
 var gyro_sens_slider: HSlider
 var _gyro_sens_val: Label
+var touch_aim_sens_slider: HSlider
+var _touch_aim_sens_val: Label
 var ads_sens_slider: HSlider
 var _ads_sens_val: Label
 var invert_x_check: CheckButton
@@ -46,7 +52,10 @@ var _touch_opacity_val: Label
 var mouse_sens_slider: HSlider
 var _mouse_sens_val: Label
 var fullscreen_check: CheckButton
+var customize_hud_btn: Button
 var controls_reset_btn: Button
+var _gyro_row: Control
+var _touch_aim_row: Control
 
 # Audio widgets
 var master_vol_slider: HSlider
@@ -137,8 +146,18 @@ func sync_from_config() -> void:
 		return
 	_syncing = true
 
+	UIThemeHelper.apply_cyan_button(aim_gyro_btn, cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE, 10)
+	UIThemeHelper.apply_cyan_button(aim_touch_btn, cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG, 10)
+	UIThemeHelper.apply_cyan_button(aim_hybrid_btn, cfg.aim_mode == GameConfigManager.AimMode.HYBRID, 10)
+	if _gyro_row != null:
+		_gyro_row.modulate.a = 0.55 if cfg.aim_mode == GameConfigManager.AimMode.TOUCH_DRAG else 1.0
+	if _touch_aim_row != null:
+		_touch_aim_row.modulate.a = 0.55 if cfg.aim_mode == GameConfigManager.AimMode.GYROSCOPE else 1.0
+
 	gyro_sens_slider.value = cfg.gyro_sensitivity
 	_gyro_sens_val.text = "%.2fx" % cfg.gyro_sensitivity
+	touch_aim_sens_slider.value = cfg.touch_aim_sensitivity
+	_touch_aim_sens_val.text = "%.2fx" % cfg.touch_aim_sensitivity
 	ads_sens_slider.value = cfg.ads_sensitivity
 	_ads_sens_val.text = "%.2fx" % cfg.ads_sensitivity
 	invert_x_check.button_pressed = cfg.invert_gyro_x
@@ -222,9 +241,28 @@ func _build_tabs_ui() -> void:
 
 
 func _build_controls_tab(page: VBoxContainer) -> void:
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override(&"separation", 8)
+	page.add_child(mode_row)
+	var mode_lbl := _make_row_label("Aiming Mode")
+	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_row.add_child(mode_lbl)
+	aim_gyro_btn = _make_pill_option("Gyroscope", 112)
+	aim_touch_btn = _make_pill_option("Touch Drag", 118)
+	aim_hybrid_btn = _make_pill_option("Hybrid", 96)
+	mode_row.add_child(aim_gyro_btn)
+	mode_row.add_child(aim_touch_btn)
+	mode_row.add_child(aim_hybrid_btn)
+
 	var s1 := _add_slider_row(page, "Gyro Sensitivity", 0.4, 3.0, 0.05, 1.2)
+	_gyro_row = s1["row"] as Control
 	gyro_sens_slider = s1["slider"]
 	_gyro_sens_val = s1["value"]
+
+	var st := _add_slider_row(page, "Touch Aim Sensitivity", 0.4, 2.5, 0.05, 1.0)
+	_touch_aim_row = st["row"] as Control
+	touch_aim_sens_slider = st["slider"]
+	_touch_aim_sens_val = st["value"]
 
 	var s2 := _add_slider_row(page, "ADS Scope Sensitivity", 0.2, 0.9, 0.05, 0.45)
 	ads_sens_slider = s2["slider"]
@@ -252,7 +290,26 @@ func _build_controls_tab(page: VBoxContainer) -> void:
 	fullscreen_check = _add_toggle_row(page, "Fullscreen Display (PC)")
 	fullscreen_check.visible = is_pc
 
-	controls_reset_btn = _add_reset_row(page, "RESET TO DEFAULT")
+	var ctrl_actions := HBoxContainer.new()
+	ctrl_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	ctrl_actions.add_theme_constant_override(&"separation", 12)
+	page.add_child(ctrl_actions)
+
+	customize_hud_btn = Button.new()
+	customize_hud_btn.name = "CustomizeHudLayoutButton"
+	customize_hud_btn.text = "CUSTOMIZE HUD LAYOUT"
+	customize_hud_btn.custom_minimum_size = Vector2(248, 42)
+	customize_hud_btn.add_theme_font_size_override(&"font_size", 15)
+	UIThemeHelper.apply_cyan_button(customize_hud_btn, true, 10)
+	ctrl_actions.add_child(customize_hud_btn)
+
+	controls_reset_btn = Button.new()
+	controls_reset_btn.name = "ControlsResetButton"
+	controls_reset_btn.text = "RESET TO DEFAULT"
+	controls_reset_btn.custom_minimum_size = Vector2(210, 42)
+	controls_reset_btn.add_theme_font_size_override(&"font_size", 15)
+	UIThemeHelper.apply_cyan_button(controls_reset_btn, false, 10)
+	ctrl_actions.add_child(controls_reset_btn)
 
 
 func _build_audio_tab(page: VBoxContainer) -> void:
@@ -509,10 +566,28 @@ func _connect_actions() -> void:
 	resume_button.pressed.connect(func() -> void: resume_requested.emit())
 	home_button.pressed.connect(func() -> void: home_requested.emit())
 
+	aim_gyro_btn.pressed.connect(func() -> void:
+		if _cfg() != null:
+			_cfg().set_aim_mode(GameConfigManager.AimMode.GYROSCOPE)
+	)
+	aim_touch_btn.pressed.connect(func() -> void:
+		if _cfg() != null:
+			_cfg().set_aim_mode(GameConfigManager.AimMode.TOUCH_DRAG)
+	)
+	aim_hybrid_btn.pressed.connect(func() -> void:
+		if _cfg() != null:
+			_cfg().set_aim_mode(GameConfigManager.AimMode.HYBRID)
+	)
+
 	gyro_sens_slider.value_changed.connect(func(v: float) -> void:
 		if not _syncing and _cfg() != null:
 			_gyro_sens_val.text = "%.2fx" % v
 			_cfg().set_gyro_sensitivity(v)
+	)
+	touch_aim_sens_slider.value_changed.connect(func(v: float) -> void:
+		if not _syncing and _cfg() != null:
+			_touch_aim_sens_val.text = "%.2fx" % v
+			_cfg().set_touch_aim_sensitivity(v)
 	)
 	ads_sens_slider.value_changed.connect(func(v: float) -> void:
 		if not _syncing and _cfg() != null:
@@ -553,6 +628,9 @@ func _connect_actions() -> void:
 	fullscreen_check.toggled.connect(func(p: bool) -> void:
 		if not _syncing and _cfg() != null:
 			_cfg().set_fullscreen_enabled(p)
+	)
+	customize_hud_btn.pressed.connect(func() -> void:
+		customize_hud_requested.emit()
 	)
 	controls_reset_btn.pressed.connect(func() -> void:
 		if _cfg() != null:

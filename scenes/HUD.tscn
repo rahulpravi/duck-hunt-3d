@@ -1,8 +1,9 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/settings_panel.gd" id="2_settings"]
 [ext_resource type="Texture2D" path="res://icon.svg" id="3_icon"]
+[ext_resource type="Script" path="res://scripts/hud_layout_editor.gd" id="4_layout_editor"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_clear"]
 
@@ -167,6 +168,15 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="TouchAimPad" type="Control" parent="GameplayHUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
 [node name="PopupLayer" type="Control" parent="GameplayHUD"]
 layout_mode = 1
 anchors_preset = 15
@@ -306,7 +316,7 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -296.0
+offset_left = -152.0
 offset_top = 18.0
 offset_right = -18.0
 offset_bottom = 68.0
@@ -314,40 +324,6 @@ grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = 12
 alignment = 2
-
-[node name="RecenterButton" type="Button" parent="GameplayHUD/TopRightBar"]
-custom_minimum_size = Vector2(126, 48)
-layout_mode = 2
-focus_mode = 0
-theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
-theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
-theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
-theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
-
-[node name="Visual" type="Control" parent="GameplayHUD/TopRightBar/RecenterButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Label" type="Label" parent="GameplayHUD/TopRightBar/RecenterButton/Visual"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 42.0
-offset_right = -10.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
-theme_override_font_sizes/font_size = 16
-text = "GYRO"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="PauseButton" type="Button" parent="GameplayHUD/TopRightBar"]
 custom_minimum_size = Vector2(134, 48)
@@ -380,6 +356,51 @@ grow_vertical = 2
 theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
 theme_override_font_sizes/font_size = 16
 text = "PAUSE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RecenterButton" type="Button" parent="GameplayHUD"]
+custom_minimum_size = Vector2(126, 48)
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.822
+anchor_top = 0.058
+anchor_right = 0.822
+anchor_bottom = 0.058
+offset_left = -63.0
+offset_top = -24.0
+offset_right = 63.0
+offset_bottom = 24.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
+
+[node name="Visual" type="Control" parent="GameplayHUD/RecenterButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="GameplayHUD/RecenterButton/Visual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_right = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "GYRO"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -568,6 +589,60 @@ grow_vertical = 0
 theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
 theme_override_font_sizes/font_size = 17
 text = "FIRE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DedicatedReloadControls" type="Control" parent="GameplayHUD"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -246.0
+offset_top = -234.0
+offset_right = -158.0
+offset_bottom = -146.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="DedicatedReloadButton" type="Button" parent="GameplayHUD/DedicatedReloadControls"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/disabled = SubResource("StyleBoxEmpty_clear")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_clear")
+
+[node name="Visual" type="Control" parent="GameplayHUD/DedicatedReloadControls/DedicatedReloadButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="GameplayHUD/DedicatedReloadControls/DedicatedReloadButton/Visual"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -28.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.95, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "RELOAD"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -1573,3 +1648,13 @@ theme_override_colors/font_color = Color(0.84, 0.93, 1, 0.9)
 theme_override_font_sizes/font_size = 15
 text = "Tilt phone to aim • Tap AIM for precision zoom • Tap Shells to reload"
 horizontal_alignment = 1
+
+[node name="HudLayoutEditorOverlay" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_layout_editor")
