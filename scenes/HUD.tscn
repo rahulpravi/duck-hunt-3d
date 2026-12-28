@@ -1,9 +1,10 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/settings_panel.gd" id="2_settings"]
 [ext_resource type="Texture2D" path="res://icon.svg" id="3_icon"]
 [ext_resource type="Script" path="res://scripts/hud_layout_editor.gd" id="4_layout_editor"]
+[ext_resource type="Texture2D" path="res://assets/ui/codeduck_studio_logo.svg" id="5_studio_logo"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_clear"]
 
@@ -129,7 +130,7 @@ bg_color = Color(0.02, 0.05, 0.09, 0.54)
 bg_color = Color(0.02, 0.05, 0.09, 0.34)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_splash_scrim"]
-bg_color = Color(0.039, 0.082, 0.141, 0.94)
+bg_color = Color(0.0235294, 0.0470588, 0.0862745, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tile_card"]
 bg_color = Color(0.055, 0.115, 0.195, 0.9)
@@ -1709,6 +1710,58 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.93, 1, 0.9)
 theme_override_font_sizes/font_size = 15
 text = "Tilt phone to aim • Tap AIM for precision zoom • Tap Shells to reload"
+horizontal_alignment = 1
+
+[node name="StudioIntroLayer" type="Control" parent="SplashOverlay"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="StudioBg" type="ColorRect" parent="SplashOverlay/StudioIntroLayer"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0235294, 0.0470588, 0.0862745, 1)
+
+[node name="StudioCenter" type="CenterContainer" parent="SplashOverlay/StudioIntroLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="StudioContent" type="VBoxContainer" parent="SplashOverlay/StudioIntroLayer/StudioCenter"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="StudioLogo" type="TextureRect" parent="SplashOverlay/StudioIntroLayer/StudioCenter/StudioContent"]
+custom_minimum_size = Vector2(460, 115)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("5_studio_logo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PresentsLabel" type="Label" parent="SplashOverlay/StudioIntroLayer/StudioCenter/StudioContent"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.72, 0.84, 0.9)
+theme_override_font_sizes/font_size = 15
+text = "PRESENTS"
 horizontal_alignment = 1
 
 [node name="HudLayoutEditorOverlay" type="Control" parent="."]

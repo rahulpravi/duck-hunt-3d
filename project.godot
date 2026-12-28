@@ -15,6 +15,11 @@ config/description="First-person boat-based 3D duck hunting game for Android and
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.0235, 0.0471, 0.0863, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/ui/codeduck_boot_splash.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 
 [autoload]
 

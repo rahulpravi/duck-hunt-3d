@@ -21,15 +21,30 @@ const APP_VERSION := "v1.0.0"
 const DEVELOPER_NAME := "Rahul PR"
 const STUDIO_NAME := "codeDuck"
 const GITHUB_URL := "https://github.com/rahulpravi"
-const BUY_ME_A_COFFEE_URL := "https://buymeacoffee.com/YOUR_USERNAME"
+const BUY_ME_A_COFFEE_URL := "https://buymeacoffee.com/rahulpravi5"
 const FEEDBACK_URL := "https://github.com/rahulpravi/duck-hunt-3d/issues"
 
 const GLASS_FILL := Color(0.039, 0.082, 0.141, 0.78)
 const CYAN_GLOW := Color(0.22, 0.74, 0.97, 1.0)
 const RED_GLOW := Color(1.0, 0.18, 0.18, 1.0)
 const RELOAD_DURATION: float = 1.4
-const SPLASH_FILL_DURATION: float = 1.35
-const SPLASH_FADE_DURATION: float = 0.25
+const STUDIO_FADE_IN_DURATION: float = 0.22
+const STUDIO_HOLD_DURATION: float = 1.10
+const STUDIO_FADE_OUT_DURATION: float = 0.18
+const STUDIO_INTRO_DURATION: float = STUDIO_FADE_IN_DURATION + STUDIO_HOLD_DURATION + STUDIO_FADE_OUT_DURATION
+const GAME_LOAD_IN_DURATION: float = 0.20
+const SPLASH_FILL_DURATION: float = 1.05
+const GAME_CONTENT_OUT_DURATION: float = 0.18
+const BACKDROP_FADE_OUT_DURATION: float = 0.20
+const HOME_FADE_IN_DURATION: float = 0.25
+
+enum SplashPhase {
+	NONE = 0,
+	STUDIO_INTRO = 1,
+	GAME_LOAD = 2,
+	GAME_CONTENT_OUT = 3,
+	BACKDROP_OUT = 4,
+}
 
 const SPLASH_TIP := "Tilt phone to aim • Tap AIM for precision zoom • Tap Shells to reload"
 const POPUP_POOL_SIZE: int = 8
@@ -104,8 +119,12 @@ const HIT_CORNERS: Array[Vector2] = [
 
 # Splash Screen nodes
 @onready var splash_overlay: Control = $SplashOverlay
+@onready var splash_backdrop: Panel = $SplashOverlay/Backdrop
+@onready var splash_game_center: CenterContainer = $SplashOverlay/Center
 @onready var splash_progress_bar: ProgressBar = $SplashOverlay/Center/VBox/SplashProgressBar
 @onready var splash_tip_label: Label = $SplashOverlay/Center/VBox/SplashTipLabel
+@onready var studio_intro_layer: Control = $SplashOverlay/StudioIntroLayer
+@onready var studio_content: VBoxContainer = $SplashOverlay/StudioIntroLayer/StudioCenter/StudioContent
 
 # Home Screen nodes
 @onready var home_overlay: Control = $HomeOverlay
@@ -173,9 +192,14 @@ var _result_stars_count: int = 0
 var _round_header_prefix: String = "R1 • DAWN • FAJAR"
 
 var _splash_active: bool = false
+var _splash_boot_settled: bool = false
+var _splash_seq_id: int = 0
+var _splash_phase: int = SplashPhase.NONE
 var _splash_elapsed: float = 0.0
 var _splash_fading: bool = false
 var _splash_fade_elapsed: float = 0.0
+var _home_fade_active: bool = false
+var _home_fade_elapsed: float = 0.0
 var _last_opened_url: String = ""
 var _touch_controls_interactive: bool = false
 var _aim_drag_finger_idx: int = -1
@@ -287,10 +311,10 @@ func _connect_buttons() -> void:
 	tutorial_skip_button.pressed.connect(_on_tutorial_skip)
 	tutorial_start_button.pressed.connect(_on_tutorial_start_hunt)
 
-	# Splash fast-skip on tap/click
+	# Splash fast-skip handled via _input + fallback gui_input
 	splash_overlay.gui_input.connect(func(ev: InputEvent) -> void:
-		if _splash_active and not _splash_fading and ((ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed)):
-			_begin_splash_fade()
+		if _splash_active and ((ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed)):
+			_handle_splash_skip_input()
 			splash_overlay.accept_event()
 	)
 
@@ -312,6 +336,18 @@ func _connect_buttons() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _splash_active and splash_overlay.visible:
+		var skip_tap := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).pressed)
+		var skip_key := false
+		if event is InputEventKey:
+			var kev := event as InputEventKey
+			if kev.pressed and not kev.echo:
+				skip_key = kev.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]
+		if skip_tap or skip_key:
+			_handle_splash_skip_input()
+			get_viewport().set_input_as_handled()
+			return
+
 	if not _touch_controls_interactive or not gameplay_hud.visible or get_tree().paused:
 		_aim_drag_finger_idx = -1
 		return
@@ -380,6 +416,9 @@ func _process(delta: float) -> void:
 	if _splash_active:
 		_update_splash(dt)
 
+	if _home_fade_active:
+		_update_home_fade(dt)
+
 	if get_tree().paused:
 		return
 
@@ -433,19 +472,65 @@ func open_external_url(url: String) -> void:
 
 
 func start_splash_sequence() -> void:
+	_splash_seq_id += 1
+	var seq_id := _splash_seq_id
+
 	gameplay_hud.visible = false
 	pause_overlay.visible = false
 	if settings_overlay != null:
 		settings_overlay.visible = false
 	tutorial_overlay.visible = false
 	home_overlay.visible = false
+	home_overlay.modulate.a = 1.0
+	_home_fade_active = false
+	_home_fade_elapsed = 0.0
 
 	splash_tip_label.text = SPLASH_TIP
 	splash_progress_bar.value = 0.0
+	splash_game_center.visible = false
+	splash_game_center.modulate.a = 0.0
+	splash_backdrop.modulate.a = 1.0
 	splash_overlay.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	splash_overlay.visible = true
+
+	studio_intro_layer.visible = true
+	studio_intro_layer.modulate.a = 1.0
+	studio_content.modulate.a = 0.0
+	studio_content.pivot_offset = studio_content.size * 0.5
+	studio_content.scale = Vector2.ONE * 0.94
+
 	_splash_active = true
+	_splash_boot_settled = false
+	_splash_phase = SplashPhase.STUDIO_INTRO
 	_splash_fading = false
+	_splash_elapsed = 0.0
+	_splash_fade_elapsed = 0.0
+
+	_await_boot_frames_and_run_splash(seq_id)
+
+
+func _await_boot_frames_and_run_splash(seq_id: int) -> void:
+	var tree := get_tree()
+	if tree != null:
+		await tree.process_frame
+		await tree.process_frame
+	if seq_id != _splash_seq_id or not _splash_active:
+		return
+	_splash_boot_settled = true
+	studio_content.pivot_offset = studio_content.size * 0.5
+
+
+func skip_studio_intro() -> void:
+	if not _splash_active or _splash_phase != SplashPhase.STUDIO_INTRO:
+		return
+	_splash_boot_settled = true
+	studio_content.modulate.a = 0.0
+	studio_content.scale = Vector2.ONE
+	studio_intro_layer.visible = false
+	splash_backdrop.modulate.a = 1.0
+	splash_game_center.visible = true
+	splash_game_center.modulate.a = 1.0
+	_splash_phase = SplashPhase.GAME_LOAD
 	_splash_elapsed = 0.0
 	_splash_fade_elapsed = 0.0
 
@@ -453,39 +538,110 @@ func start_splash_sequence() -> void:
 func skip_splash() -> void:
 	if not _splash_active and not splash_overlay.visible:
 		return
-	_finish_splash()
+	_finish_splash(false)
+
+
+func _handle_splash_skip_input() -> void:
+	if not _splash_active:
+		return
+	if _splash_phase == SplashPhase.STUDIO_INTRO:
+		skip_studio_intro()
+	elif _splash_phase != SplashPhase.NONE:
+		_finish_splash(false)
 
 
 func _update_splash(dt: float) -> void:
-	if not _splash_fading:
+	if not _splash_boot_settled:
+		return
+	if _splash_phase == SplashPhase.STUDIO_INTRO:
 		_splash_elapsed += dt
+		var hold_end := STUDIO_FADE_IN_DURATION + STUDIO_HOLD_DURATION
+		if _splash_elapsed < STUDIO_FADE_IN_DURATION:
+			var fi := clampf(_splash_elapsed / STUDIO_FADE_IN_DURATION, 0.0, 1.0)
+			studio_content.modulate.a = 1.0 - pow(1.0 - fi, 2.0)
+		elif _splash_elapsed < hold_end:
+			studio_content.modulate.a = 1.0
+		else:
+			var fo := clampf((_splash_elapsed - hold_end) / STUDIO_FADE_OUT_DURATION, 0.0, 1.0)
+			studio_content.modulate.a = 1.0 - fo
+
+		var scale_ratio := clampf(_splash_elapsed / hold_end, 0.0, 1.0)
+		studio_content.pivot_offset = studio_content.size * 0.5
+		studio_content.scale = Vector2.ONE * lerpf(0.94, 1.0, 1.0 - pow(1.0 - scale_ratio, 2.2))
+
+		if _splash_elapsed >= STUDIO_INTRO_DURATION:
+			studio_content.modulate.a = 0.0
+			studio_intro_layer.visible = false
+			splash_game_center.visible = true
+			splash_game_center.modulate.a = 0.0
+			_splash_phase = SplashPhase.GAME_LOAD
+			_splash_elapsed = 0.0
+	elif _splash_phase == SplashPhase.GAME_LOAD:
+		_splash_elapsed += dt
+		var gi := clampf(_splash_elapsed / GAME_LOAD_IN_DURATION, 0.0, 1.0)
+		splash_game_center.modulate.a = 1.0 - pow(1.0 - gi, 2.0)
 		var ratio := clampf(_splash_elapsed / SPLASH_FILL_DURATION, 0.0, 1.0)
-		# Smooth ease-out curve for crisp animated loading bar
 		var eased := 1.0 - pow(1.0 - ratio, 2.2)
 		splash_progress_bar.value = eased * 100.0
 		if _splash_elapsed >= SPLASH_FILL_DURATION:
-			_begin_splash_fade()
-	else:
+			splash_progress_bar.value = 100.0
+			splash_game_center.modulate.a = 1.0
+			_splash_phase = SplashPhase.GAME_CONTENT_OUT
+			_splash_fading = true
+			_splash_fade_elapsed = 0.0
+	elif _splash_phase == SplashPhase.GAME_CONTENT_OUT:
 		_splash_fade_elapsed += dt
-		var alpha := clampf(1.0 - (_splash_fade_elapsed / SPLASH_FADE_DURATION), 0.0, 1.0)
-		splash_overlay.modulate.a = alpha
-		if _splash_fade_elapsed >= SPLASH_FADE_DURATION:
-			_finish_splash()
+		var out_t := clampf(_splash_fade_elapsed / GAME_CONTENT_OUT_DURATION, 0.0, 1.0)
+		splash_game_center.modulate.a = 1.0 - out_t
+		if out_t >= 1.0:
+			splash_game_center.modulate.a = 0.0
+			splash_game_center.visible = false
+			_splash_phase = SplashPhase.BACKDROP_OUT
+			_splash_fade_elapsed = 0.0
+	elif _splash_phase == SplashPhase.BACKDROP_OUT:
+		_splash_fade_elapsed += dt
+		var bd_t := clampf(_splash_fade_elapsed / BACKDROP_FADE_OUT_DURATION, 0.0, 1.0)
+		splash_backdrop.modulate.a = 1.0 - bd_t
+		if bd_t >= 1.0:
+			_finish_splash(true)
 
 
-func _begin_splash_fade() -> void:
-	_splash_fading = true
-	_splash_fade_elapsed = 0.0
-	splash_progress_bar.value = 100.0
-	home_overlay.visible = true
+func _update_home_fade(dt: float) -> void:
+	if not home_overlay.visible:
+		_home_fade_active = false
+		home_overlay.modulate.a = 1.0
+		return
+	_home_fade_elapsed += dt
+	var t := clampf(_home_fade_elapsed / HOME_FADE_IN_DURATION, 0.0, 1.0)
+	home_overlay.modulate.a = 1.0 - pow(1.0 - t, 2.0)
+	if t >= 1.0:
+		home_overlay.modulate.a = 1.0
+		_home_fade_active = false
 
 
-func _finish_splash() -> void:
+func _finish_splash(animate_home: bool = true) -> void:
+	_splash_seq_id += 1
 	_splash_active = false
+	_splash_boot_settled = false
 	_splash_fading = false
+	_splash_phase = SplashPhase.NONE
+	studio_intro_layer.visible = false
+	studio_intro_layer.modulate.a = 1.0
+	studio_content.modulate.a = 1.0
+	studio_content.scale = Vector2.ONE
+	splash_game_center.visible = false
+	splash_game_center.modulate.a = 0.0
+	splash_backdrop.modulate.a = 1.0
 	splash_overlay.visible = false
 	splash_overlay.modulate.a = 1.0
 	show_home_screen()
+	if animate_home:
+		home_overlay.modulate.a = 0.0
+		_home_fade_active = true
+		_home_fade_elapsed = 0.0
+	else:
+		home_overlay.modulate.a = 1.0
+		_home_fade_active = false
 	splash_finished.emit()
 
 
@@ -493,9 +649,16 @@ func is_splash_active() -> bool:
 	return _splash_active
 
 
+func is_studio_intro_active() -> bool:
+	return _splash_active and _splash_phase == SplashPhase.STUDIO_INTRO
+
+
 func show_home_screen() -> void:
+	_splash_seq_id += 1
 	_splash_active = false
+	_splash_boot_settled = false
 	_splash_fading = false
+	_splash_phase = SplashPhase.NONE
 	splash_overlay.visible = false
 	gameplay_hud.visible = false
 	pause_overlay.visible = false
@@ -510,6 +673,8 @@ func show_home_screen() -> void:
 	summary_panel.visible = false
 	round_banner.visible = false
 	home_overlay.visible = true
+	home_overlay.modulate.a = 1.0
+	_home_fade_active = false
 	refresh_difficulty_ui()
 
 

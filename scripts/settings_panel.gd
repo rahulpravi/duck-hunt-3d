@@ -11,6 +11,7 @@ signal external_link_requested(url: String)
 signal customize_hud_requested()
 
 const APP_ICON_TEX: Texture2D = preload("res://icon.svg")
+const STUDIO_LOGO_TEX: Texture2D = preload("res://assets/ui/codeduck_studio_logo.svg")
 
 enum TabIndex {
 	CONTROLS = 0,
@@ -87,6 +88,7 @@ var about_version_label: Label
 var about_dev_label: Label
 var about_privacy_label: Label
 var about_credits_label: Label
+var studio_logo_rect: TextureRect
 var _about_scores_summary: Label
 var coffee_btn: Button
 var github_btn: Button
@@ -498,11 +500,16 @@ func _build_about_tab(page: VBoxContainer) -> void:
 	hv.add_theme_constant_override(&"separation", 8)
 	hm.add_child(hv)
 
+	var logos_row := HBoxContainer.new()
+	logos_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	logos_row.add_theme_constant_override(&"separation", 16)
+	hv.add_child(logos_row)
+
 	var logo_frame := PanelContainer.new()
 	logo_frame.custom_minimum_size = Vector2(76, 76)
-	logo_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	logo_frame.add_theme_stylebox_override(&"panel", UIThemeHelper.make_glass_panel_style(14, 0.92, UIThemeHelper.CYAN_GLOW))
-	hv.add_child(logo_frame)
+	logos_row.add_child(logo_frame)
 
 	var logo_pad := MarginContainer.new()
 	logo_pad.add_theme_constant_override(&"margin_left", 6)
@@ -516,6 +523,33 @@ func _build_about_tab(page: VBoxContainer) -> void:
 	logo_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo_pad.add_child(logo_tex)
+
+	var logo_sep := ColorRect.new()
+	logo_sep.custom_minimum_size = Vector2(1, 52)
+	logo_sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	logo_sep.color = UIThemeHelper.SECTION_CARD_BORDER
+	logos_row.add_child(logo_sep)
+
+	var studio_frame := PanelContainer.new()
+	studio_frame.custom_minimum_size = Vector2(218, 68)
+	studio_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	studio_frame.add_theme_stylebox_override(&"panel", UIThemeHelper.make_button_style(Color(0.024, 0.047, 0.086, 0.98), Color(0.96, 0.62, 0.04, 0.45), 12, 0.14))
+	logos_row.add_child(studio_frame)
+
+	var studio_pad := MarginContainer.new()
+	studio_pad.add_theme_constant_override(&"margin_left", 12)
+	studio_pad.add_theme_constant_override(&"margin_top", 8)
+	studio_pad.add_theme_constant_override(&"margin_right", 12)
+	studio_pad.add_theme_constant_override(&"margin_bottom", 8)
+	studio_frame.add_child(studio_pad)
+
+	studio_logo_rect = TextureRect.new()
+	studio_logo_rect.name = "StudioLogoTex"
+	studio_logo_rect.texture = STUDIO_LOGO_TEX
+	studio_logo_rect.custom_minimum_size = Vector2(192, 48)
+	studio_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	studio_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	studio_pad.add_child(studio_logo_rect)
 
 	var title := Label.new()
 	title.text = "DUCK HUNT 3D"
